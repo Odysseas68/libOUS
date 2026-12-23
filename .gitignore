@@ -1,0 +1,20 @@
+.DS_Store
+Thumbs.db
+
+# Generated demo runtime and sync staging
+/Demo/libOUS_Demo/Libs/libOUS/
+/Demo/libOUS_Demo/Libs/.libOUS-sync-*/
+
+# Generated artwork inspection previews
+/Artwork/MidnightGold/Previews/
+
+# Local caches and disposable files
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.luacheckcache
+*.log
+*.tmp
+*.temp
+*.swp
+*~

@@ -1,0 +1,22 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+    <Script file="Libs\LibStub\LibStub.lua" />
+    <Script file="Core\Init.lua" />
+    <Script file="Core\ThemeManager.lua" />
+    <Script file="Core\Media.lua" />
+    <Script file="Core\Utilities.lua" />
+    <Script file="Themes\MidnightGold\Theme.lua" />
+    <Script file="Widgets\Button.lua" />
+    <Script file="Widgets\Switch.lua" />
+    <Script file="Widgets\Card.lua" />
+    <Script file="Widgets\Navigation.lua" />
+    <Script file="Widgets\ScrollBar.lua" />
+    <Script file="Widgets\ScrollContainer.lua" />
+    <Script file="Widgets\Checkbox.lua" />
+    <Script file="Widgets\Slider.lua" />
+    <Script file="Widgets\Dropdown.lua" />
+    <Script file="Widgets\EditBox.lua" />
+    <Script file="Widgets\Tooltip.lua" />
+    <Script file="Widgets\Emblem.lua" />
+    <Script file="Framework\Window.lua" />
+    <Script file="Framework\Dialog.lua" />
+</Ui>

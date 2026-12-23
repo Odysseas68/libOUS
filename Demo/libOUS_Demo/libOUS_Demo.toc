@@ -1,0 +1,8 @@
+## Interface: 120107, 16001
+## Title: libOUS Demo
+## Notes: Midnight Gold development demo for libOUS.
+## Version: 0.0.1
+
+Libs\libOUS\libOUS.xml
+LibSharedMediaTest.xml
+Demo.lua

@@ -1,0 +1,6 @@
+## Interface: 120107, 16001
+## Title: libOUS
+## Notes: Discipline. Clarity. Adventure.
+## Version: 0.0.1
+
+libOUS.xml
