@@ -18,6 +18,8 @@ The shared manifest loads LibStub, initialization, the theme and media registrie
 
 Call `lib:CreateContext(addonName, options)` after load. Each consumer owns its context, layout, settings, and SavedVariables. Give each addon its own named SavedVariables in its TOC, initialize them in the consuming addon, and update them through user callbacks. The library neither registers SavedVariables nor supplies migrations. Build reusable windows on demand, use silent value setters when restoring settings, and keep gameplay and secure actions outside library controls.
 
+Integrate only the components and adapters that fit the addon. The framework supplies reusable capabilities and safe defaults. The consuming author chooses the architecture and integrations within the documented API. [Author Freedom Principle](../AGENTS.md#author-freedom-principle)
+
 ## Media and optional dependencies
 
 The registering copy derives the runtime theme root from its own addon name: `Interface\AddOns\libOUS\Themes\` standalone or `Interface\AddOns\<host>\Libs\libOUS\Themes\` embedded. Use `UI:ResolveMedia` or widget media keys for library assets. Use your own addon's asset paths for consumer-owned art. Explicit widget media wins over context overrides, selected theme media and Midnight Gold.
@@ -25,6 +27,36 @@ The registering copy derives the runtime theme root from its own addon name: `In
 LibSharedMedia-3.0 is optional. A provider can be installed separately or embedded by a consumer. Keep consumer dependency order `LibStub → CallbackHandler-1.0 → LibSharedMedia-3.0` if bundling it. The framework manifest does not load it. `UI:HasSharedMedia()`, `ListSharedMedia(category)` and `ResolveSharedMedia(category, name)` query the currently registered instance. In a media override use `{ lsm = "statusbar", name = "My Bar" }`. If unavailable, libOUS continues its normal fallback chain. The provider controls which assets are registered.
 
 The demo embeds source release **3.0-189** (r189) with LibStub minor **12000005**. r184 has the same minor, so the first copy loaded at that minor wins. The demo's existing manifest enables its consumer-owned embed and leaves the reusable framework optional. The copied files retain their headers. [LGPL 2.1 text](../Demo/libOUS_Demo/Licenses/LGPL-2.1.txt)
+
+### Minimap and broker adapters
+
+The native minimap launcher loads with the framework and works on its own. LibDataBroker and LibDBIcon are optional consumer dependencies. For a consumer embed, load LibStub, CallbackHandler-1.0, LibDataBroker-1.1, then LibDBIcon-1.0 before creating a launcher that needs them. Preserve the upstream packages' license notices and load definitions. The libOUS demo uses libraries already registered by the client when testing optional backends. Its native example also works in a clean client without those libraries.
+
+Select `"native"` for a themed button under consumer control, `"ldb"` to add optional broker integration to that native button, or `"dbicon"` to delegate the minimap button. Prefer `"dbicon"` when collector compatibility is needed. A broker display can render its own launcher independently of minimap visibility. LDB registration alone does not guarantee that a collector will discover the native frame. Reuse an existing consumer broker or choose a unique name when publishing a launcher. Keep the handle and reuse it across page and window lifecycles. [Minimap API](API.md#minimap-button)
+
+HidingBar discovered only the LibDBIcon button in the Forever test. Native collector discovery is optional. Stable frame naming and collector-aware placement are deferred, and the EnhanceQoL findings are based on installed source. [Minimap acceptance and collector research](MinimapCollectorResearch.md)
+
+For native persistence, store `GetPosition()` or handle `onPositionChanged` in the consumer and restore the angle with `position` or `SetPosition`. For LibDBIcon persistence, pass the consumer's settings table. LibDBIcon updates its own angle and lock fields during interaction, and the adapter updates the saved hide flag when asked to show or hide. Settings can be session-only or part of consumer-owned SavedVariables.
+
+### Data Broker Bar
+
+Create a bar per layout or purpose within your UI context and use its optional ID to find it again. Keep the handle across page or dialog reopenings. Add native entries directly and update them from your own data or events. You can hide the bar without discarding the entry definitions. Store any position, lock state, appearance and entry order in your addon's settings if you need to restore them next session.
+
+The bar can display registered LibDataBroker data sources and launchers when a provider is present. If bundling LDB separately, keep the order `LibStub → CallbackHandler-1.0 → LibDataBroker-1.1`. The bar subscribes to data-object creation and relevant attribute changes while visible with configured broker entries. Broker objects and callbacks remain owned by their providers. Missing or late providers leave the requested entry pending while native entries keep working. No minimap integration is required. The demo's three bars in Components → Data use simulated native data and can also insert brokers from the current client. [Data Broker Bar API](API.md#data-broker-bar)
+
+#### Atlas separators in the demo
+
+1. Enter an atlas name in **Atlas name**. If you use the optional AtlasViewer addon, its **Name** output goes in this field.
+2. Set **Width** and **Height** to the displayed dimensions in UI units. With both fields blank, the generated atlas is 12 × 12. If you enter only a width, height uses that width.
+3. Click **Use atlas** to generate the markup and apply it to the selected bar. **Custom separator** also accepts raw inline markup such as `|A:Professions-ChatIcon-Quality-Tier5:12:12|a`.
+
+In the operator's installed AtlasViewer version, **Inline** copies a `CreateAtlasMarkup(...)` Lua call. Use **Name** with **Use atlas** in the demo. When writing addon code, pass the string returned by `UI:FormatBrokerBarAtlas` to the bar. The separator field displays Lua calls as text. AtlasViewer is entirely optional. [Separator API](API.md#data-broker-bar)
+
+### Enhanced window management
+
+Opt in on a standalone `CreateWindow` and retain the frame across reopenings. For example, `management = { controls = { lock = true, pin = true, minimize = true, maximize = true } }` adds all four controls alongside the existing Close button. Put navigation and other collapsible UI under `window.content` or `window.footer`. Keep the header for title-bar controls. [Window API](API.md#enhanced-window-management)
+
+Set the default `position`, `width` and `height` in the constructor for the reset actions. If you persist position or dimensions, save normal geometry in your own addon settings. Pinned windows and their dropdowns and context menus use `FULLSCREEN` below libOUS dialogs at `FULLSCREEN_DIALOG`. Opening a modal dismisses open dropdowns, context menus and window-control tooltips so modal content can take focus.
 
 ## Minimal addon
 
@@ -74,3 +106,16 @@ Run `/examplesettings` after login. The command creates the window on first use 
 - The generated demo uses the manifest, its Lua graph, and theme TGAs. `python Tools/SyncDemo.py` rebuilds `Demo/libOUS_Demo/Libs/libOUS/` only. It leaves demo-owned LibSharedMedia and CallbackHandler siblings intact. The generated copy is ignored by Git. Include it when staging the demo itself for operator testing. Development artwork, tooling and tests are outside the runtime package.
 - The independent demo command is `/libousdemo`. Its sample window is 1050 × 700 with limits of 800 × 500 and 1600 × 1000 UI units. Dashboard starts with responsive cards and 61 × 24 switches. General shows session-only controls, editable sliders, dialogs and hover tooltips. The emblem rotates on hover or can drag the window. Use the wheel or vertical scrollbar to reach all examples. These choices do not constrain consumer layouts.
 - Run focused checks before testing in-game. Forever is the primary development client and Retail is tested at major milestones. Check both clients where APIs differ and before production integration. Treat modelled or offline checks separately from native runtime observations.
+
+## Initial milestone acceptance
+
+The accepted libOUS 0.0.1 baseline has **36 features**, **78 synchronized runtime files**, and **22 passing regression groups**. The operator reported no Lua errors.
+
+| Client | Operator runtime result |
+| --- | --- |
+| Forever | All 36 features accepted. Enhanced Window Management (12Q) passed 19/19 checks, title-bar icons (12Q.1) passed 9/9, and OUS Junk coexistence (12P.1) passed 9/9. |
+| Retail | Standalone milestone smoke testing passed. The operator reported that all tested settings worked and that the optional library integration suite passed 15/15 checks. This was milestone coverage. The detailed feature acceptance suite ran on Forever. |
+
+Retail coverage included cold-start registered font rendering and font specimen tooltips, statusbar, background and border previews, and sound preview playback and cleanup. Minimap testing covered the standalone native button, the LDB launcher in Titan Panel, the LibDBIcon backend, and position, visibility and locking. Broker Bars displayed existing LDB data sources and launchers, including simultaneous OUS Junk in a libOUS bar and in Titan Panel, with live updates, tooltips, click actions and independent visibility without duplicate entries. The operator also checked enhanced window controls and modal layering and reported no blocked actions.
+
+OUS Junk continues to publish one pure-LDB object. Titan Panel and libOUS are independent displays of that object. Native Titan plugins remain deferred and runtime-unverified. Prefer producer-owned upstream LDB support where practical. The milestone applies to the tested standalone and demo arrangements. Production OUS integration remains planned. [Titan research](TitanPluginResearch.md#task-12r--runtime-closeout) · [Roadmap](ROADMAP.md)

@@ -12,6 +12,11 @@ local function merged(base, overrides)
 end
 
 local paintSurface = lib.PaintSurface
+local controlTooltips = setmetatable({}, { __mode = "k" })
+
+function lib.DismissWindowControlTooltips()
+    for tip in pairs(controlTooltips) do tip:HideTooltip() end
+end
 
 local function nextEscapeName()
     local name
@@ -22,9 +27,9 @@ local function nextEscapeName()
     return name
 end
 
-local function createCloseButton(frame, style, colors, corner)
+local function createWindowButton(frame, style, colors, corner, spec, onClick, activeInk)
     local button = CreateFrame("Button", nil, frame.header)
-    button:SetSize(style.closeSize, style.closeSize)
+    button:SetSize(spec.width, spec.height)
     button:SetPoint("RIGHT")
 
     local states = style.closeColors
@@ -33,15 +38,31 @@ local function createCloseButton(frame, style, colors, corner)
         style.closeBorderWidth, colors[states.normal.background], -1)
     local label = button:CreateFontString(nil, "OVERLAY", style.closeFont)
     label:SetAllPoints()
-    label:SetText(style.closeText)
+    local icon = button:CreateTexture(nil, "OVERLAY")
+    assert(type(spec.iconSize) == "number" and spec.iconSize > 0 and spec.iconSize < math.huge,
+        "Window control icon size must be positive and finite")
+    local iconSize = math.min(spec.iconSize, spec.width, spec.height)
+    icon:SetSize(iconSize, iconSize)
+    icon:SetPoint("CENTER")
 
-    local hovered, pressed = false, false
+    local hovered, pressed, active = false, false, false
+    local function updateSymbol()
+        local texture = spec.texture
+        if active and spec.activeTexture ~= nil then texture = spec.activeTexture end
+        icon:SetTexture(texture or nil)
+        icon:SetShown(not not texture)
+        label:SetText(active and spec.activeText or spec.text or style.closeText)
+        label:SetShown(not texture)
+    end
     local function refresh()
-        local state = not button:IsEnabled() and states.disabled
-            or hovered and (pressed and states.pressed or states.hover) or states.normal
+        local enabled, selected = button:IsEnabled(), active and spec.selected
+        local isPressed = hovered and pressed
+        local state = not enabled and states.disabled or isPressed and states.pressed
+            or selected and (states.selected or states.hover) or hovered and states.hover or states.normal
         border(colors[state.border])
         background(colors[state.background])
-        local text = colors[state.text]
+        local text = enabled and selected and not isPressed and activeInk or colors[state.text]
+        icon:SetVertexColor(text.r, text.g, text.b, text.a or 1)
         label:SetTextColor(text.r, text.g, text.b, text.a or 1)
     end
 
@@ -62,12 +83,17 @@ local function createCloseButton(frame, style, colors, corner)
     button:SetScript("OnHide", function() hovered, pressed = false, false; refresh() end)
     button:SetScript("OnEnable", refresh)
     button:SetScript("OnDisable", function() pressed = false; refresh() end)
-    button:SetScript("OnClick", function() frame:Hide() end)
+    button:SetScript("OnClick", onClick)
+    updateSymbol()
     refresh()
-    return button
+    return button, function(value)
+        active = value
+        updateSymbol()
+        refresh()
+    end
 end
 
-local function createResizeGrip(frame, style, colors, path)
+local function createResizeGrip(frame, style, colors, path, canResize)
     local grip = CreateFrame("Frame", nil, frame)
     grip:SetSize(style.resizeGripSize, style.resizeGripSize)
     grip:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -style.resizeGripInset, style.resizeGripInset)
@@ -87,19 +113,58 @@ local function createResizeGrip(frame, style, colors, path)
 
     grip:SetScript("OnEnter", function() hovered = true; refresh() end)
     grip:SetScript("OnLeave", function() hovered = false; refresh() end)
+    local function stop()
+        if not sizing then return end
+        sizing = false
+        grip:UnregisterEvent("PLAYER_REGEN_DISABLED")
+        frame:StopMovingOrSizing()
+        refresh()
+    end
     grip:SetScript("OnDragStart", function()
+        if sizing or InCombatLockdown() or frame:IsProtected() or (canResize and not canResize()) then return end
         frame:StartSizing("BOTTOMRIGHT")
         sizing = true
+        grip:RegisterEvent("PLAYER_REGEN_DISABLED")
         refresh()
     end)
-    grip:SetScript("OnDragStop", function()
-        frame:StopMovingOrSizing()
-        sizing = false
-        refresh()
-    end)
-    grip:SetScript("OnHide", function() hovered, sizing = false, false; refresh() end)
+    grip:SetScript("OnDragStop", stop)
+    grip:SetScript("OnEvent", stop)
+    grip:SetScript("OnHide", function() hovered = false; stop(); refresh() end)
     refresh()
-    return grip
+    return grip, stop
+end
+
+function lib.EnableFrameMovement(frame, header, canMove, onMoved)
+    local moving, events
+    local function stop()
+        if not moving then return end
+        moving = false
+        events:UnregisterEvent("PLAYER_REGEN_DISABLED")
+        frame:StopMovingOrSizing()
+        if onMoved then onMoved() end
+    end
+
+    local function start()
+        if moving or InCombatLockdown() or frame:IsProtected() or (canMove and not canMove()) then return end
+        if not events then
+            events = CreateFrame("Frame", nil, frame)
+            events:SetScript("OnEvent", stop)
+        end
+        frame:StartMoving()
+        moving = true
+        events:RegisterEvent("PLAYER_REGEN_DISABLED")
+    end
+
+    frame:SetMovable(true)
+    -- Mouse-enabled children own their own clicks. The window receives unused background clicks.
+    for _, handle in ipairs({frame, header}) do
+        handle:EnableMouse(true)
+        handle:RegisterForDrag("LeftButton")
+        handle:SetScript("OnDragStart", start)
+        handle:SetScript("OnDragStop", stop)
+    end
+    frame:HookScript("OnHide", stop)
+    return stop
 end
 
 function lib.contextMethods:CreateWindow(options)
@@ -125,13 +190,17 @@ function lib.contextMethods:CreateWindow(options)
     local headerHeight = options.headerHeight or style.headerHeight
     local footerHeight = options.footerHeight or style.footerHeight
     local width, height = options.width or style.width, options.height or style.height
+    local setup = lib.GetWindowManagement(default.window.management, style.management, options.management,
+        options.closeButton ~= false)
+    if setup then headerHeight = math.max(headerHeight, setup.tallest) end
+    local controlSpan = setup and setup.controlSpan or (options.closeButton ~= false and style.closeSize or 0)
     local minWidth, minHeight, gripPath
     if options.resizable == true then
         gripPath = self:ResolveMedia("resizeGrip", media.resizeGrip)
         assert(gripPath, "Resizable windows require resizeGrip media")
 
         local headerWidth = (emblem and style.emblemSize + style.titleGap or 0)
-            + (options.closeButton ~= false and style.closeSize + style.titleGap or 0)
+            + (controlSpan > 0 and controlSpan + style.titleGap or 0)
         local cornerSpan = 2 * style.cornerRadius
         local gripSpan = style.resizeGripSize + style.resizeGripInset
         minWidth = math.max(options.minWidth or 0, cornerSpan, gripSpan, 2 * padding + headerWidth + 1)
@@ -143,16 +212,21 @@ function lib.contextMethods:CreateWindow(options)
             "maxHeight is below the effective minimum height")
         width = math.max(minWidth, math.min(width, options.maxWidth or width))
         height = math.max(minHeight, math.min(height, options.maxHeight or height))
+    elseif setup then
+        width = math.min(width, options.maxWidth or width)
+        height = math.min(height, options.maxHeight or height)
     end
 
     local name = options.closeOnEscape ~= false and nextEscapeName() or nil
     local frame = CreateFrame("Frame", name, parent)
     frame:Hide()
     frame:SetSize(width, height)
-    frame:SetPoint(point, position.relativeTo or parent, position.relativePoint or point,
-        position.x or 0, position.y or 0)
+    local anchor = { point, position.relativeTo or parent, position.relativePoint or point,
+        position.x or 0, position.y or 0 }
+    frame:SetPoint(unpack(anchor))
     frame:SetFrameStrata("DIALOG")
     frame:SetClampedToScreen(true)
+    frame:SetDontSavePosition(true)
     frame:EnableMouse(true)
     if name then table.insert(UISpecialFrames, name) end
 
@@ -184,8 +258,49 @@ function lib.contextMethods:CreateWindow(options)
         frame.emblemWidget:SetPoint("LEFT")
         frame.emblem = frame.emblemWidget.texture
     end
-    if options.closeButton ~= false then
-        frame.closeButton = createCloseButton(frame, style, colors, corner)
+    local function close() frame:Hide() end
+    local function controlTexture(key, override)
+        if override == nil then override = media[key] end
+        return self:ResolveMedia(key, override)
+    end
+    local leftmost
+    if setup then
+        local actions = {
+            close = close,
+            minimize = function() frame:ToggleMinimized(true) end,
+            maximize = function() frame:ToggleMaximized(true) end,
+            lock = function() frame:SetLocked(not frame:IsLocked(), true) end,
+            pin = function() frame:SetPinned(not frame:IsPinned(), true) end,
+        }
+        frame.windowControls = {}
+        for index = #setup.controls, 1, -1 do
+            local spec = setup.controls[index]
+            spec.texture = controlTexture(spec.iconKey, spec.icon)
+            if spec.activeIconKey or spec.activeIcon ~= nil then
+                spec.activeTexture = controlTexture(spec.activeIconKey or spec.iconKey, spec.activeIcon)
+            end
+            local button, paint = createWindowButton(frame, style, colors, corner, spec, actions[spec.key],
+                colors[setup.style.activeText])
+            if leftmost then
+                button:ClearAllPoints()
+                button:SetPoint("RIGHT", leftmost, "LEFT", -setup.controlGap, 0)
+            end
+            leftmost = button
+            frame.windowControls[spec.key] = button
+            if spec.key == "close" then frame.closeButton = button end
+            local tip = self:CreateTooltip(button, { body = spec.hint, hover = true })
+            controlTooltips[tip] = true
+            spec.refresh = function(active)
+                paint(active)
+                tip:SetContent(nil, active and spec.activeHint or spec.hint)
+            end
+        end
+    elseif options.closeButton ~= false then
+        frame.closeButton = createWindowButton(frame, style, colors, corner, {
+            width = style.closeSize, height = style.closeSize, iconSize = options.closeIconSize or style.closeIconSize,
+            texture = controlTexture(style.closeIconKey, options.closeIcon),
+        }, close)
+        leftmost = frame.closeButton
     end
 
     local title = header:CreateFontString(nil, "OVERLAY", style.titleFont)
@@ -193,33 +308,49 @@ function lib.contextMethods:CreateWindow(options)
     title:SetJustifyH("LEFT")
     title:SetTextColor(colors.primaryText.r, colors.primaryText.g, colors.primaryText.b)
     title:SetText(options.title or "")
-    title:SetPoint("LEFT", frame.emblemWidget or header, frame.emblemWidget and "RIGHT" or "LEFT",
-        frame.emblemWidget and style.titleGap or 0, 0)
-    title:SetPoint("RIGHT", frame.closeButton or header, frame.closeButton and "LEFT" or "RIGHT", -style.titleGap, 0)
+    local function anchorTitle(withoutEmblem)
+        local icon = not withoutEmblem and frame.emblemWidget
+        title:ClearAllPoints()
+        title:SetPoint("LEFT", icon or header, icon and "RIGHT" or "LEFT", icon and style.titleGap or 0, 0)
+        title:SetPoint("RIGHT", leftmost or header, leftmost and "LEFT" or "RIGHT", -style.titleGap, 0)
+    end
+    anchorTitle()
 
-    -- Use a header drag handle so consumers can put interactive controls in the content.
     if options.movable ~= false then
-        frame:SetMovable(true)
-        local function registerDragHandle(handle)
-            handle:EnableMouse(true)
-            handle:RegisterForDrag("LeftButton")
-            handle:SetScript("OnDragStart", function() frame:StartMoving() end)
-            handle:SetScript("OnDragStop", function() frame:StopMovingOrSizing() end)
-        end
-        registerDragHandle(header)
-        -- The emblem's stationary hover frame is above the header in the mouse hit order.
+        local stop = lib.EnableFrameMovement(frame, header, setup and function()
+            return not setup.canMove or setup.canMove()
+        end, setup and function()
+            if setup.moved then setup.moved() end
+        end)
+        if setup then setup.stopMoving = stop end
         if frame.emblemWidget then
-            registerDragHandle(frame.emblemWidget)
+            -- The emblem owns its hover area and leaves dragging to the surrounding header.
             frame.emblemWidget:SetMouseClickEnabled(true)
         end
     end
     if gripPath then
         frame:SetResizable(true)
         frame:SetResizeBounds(minWidth, minHeight, options.maxWidth, options.maxHeight)
-        frame.resizeGrip = createResizeGrip(frame, style, colors, gripPath)
+        local grip, stop = createResizeGrip(frame, style, colors, gripPath, setup and function()
+            return not setup.canResize or setup.canResize()
+        end)
+        frame.resizeGrip = grip
+        frame:HookScript("OnHide", stop)
+        if setup then setup.stopSizing = stop end
     end
-    if options.movable ~= false or gripPath then
-        frame:HookScript("OnHide", function(window) window:StopMovingOrSizing() end)
+    if setup then
+        setup.width, setup.height = width, height
+        setup.maxWidth, setup.maxHeight = options.maxWidth, options.maxHeight
+        setup.defaultPoints, setup.anchorTitle = { anchor }, anchorTitle
+        setup.padding, setup.headerHeight, setup.emblemSize = padding, headerHeight, style.emblemSize
+        local compactEmblem = setup.options.minimizedEmblemSize or setup.style.minimizedEmblemSize
+        setup.compactEmblem = emblem and math.max(0, compactEmblem) or 0
+        setup.compactMinWidth = 2 * setup.style.minimizedPadding + controlSpan + style.titleGap
+            + (setup.compactEmblem > 0 and setup.compactEmblem + style.titleGap or 0) + 32
+        setup.compactMinHeight = 2 * setup.style.minimizedPadding + math.max(setup.tallest, setup.compactEmblem, 16)
+        setup.chromeWidth = 2 * padding + controlSpan + style.titleGap + (emblem and style.emblemSize or 0) + 32
+        setup.chromeHeight = 2 * padding + headerHeight + footerHeight + 1
+        lib.InstallWindowManagement(frame, setup)
     end
     if options.onHide then frame:HookScript("OnHide", options.onHide) end
 

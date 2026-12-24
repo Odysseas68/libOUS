@@ -83,9 +83,11 @@ function lib.contextMethods.CreateDialog(context, parent, options)
         footerHeight = #actions > 0 and style.footerHeight or 0,
         padding = style.padding,
         closeButton = options.closeButton,
+        closeIcon = options.closeIcon,
+        closeIconSize = options.closeIconSize,
         closeOnEscape = false,
         emblem = false,
-        movable = false,
+        movable = options.movable ~= false,
     })
     dialog:SetFrameStrata("FULLSCREEN_DIALOG")
     dialog:SetFrameLevel(host:GetFrameLevel() + 1)
@@ -151,6 +153,11 @@ function lib.contextMethods.CreateDialog(context, parent, options)
         end
         serial, active = serial + 1, true
         shown[#shown + 1] = entry
+        if modal then
+            lib.DismissDropdownPopups()
+            lib.DismissContextMenus()
+            lib.DismissWindowControlTooltips()
+        end
         host:Raise()
         dialog:Raise()
         if modal then

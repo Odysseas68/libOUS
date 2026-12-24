@@ -2,6 +2,36 @@
 
 ## 0.0.1
 
+- Closed the initial feature milestone with 36 accepted features on Forever, 78 synchronized runtime files, and 22 passing regression groups. Retail standalone smoke testing and 15/15 optional library integration checks passed. OUS Junk coexistence passed on both clients, including 9/9 checks on Forever. The operator reported no Lua errors. Native Titan plugin support remains deferred. [Milestone acceptance](Documentation/Integration.md#initial-milestone-acceptance)
+- Added eight original tintable title-bar icons and theme and consumer overrides for their textures and display size. Task 12Q.1 passed all nine visual and functional checks on Forever. The accepted 0.0.1 baseline has 36 of 36 accepted features, 78 synchronized runtime files, and 22 passing regression groups.
+- Added feature 36, opt-in enhanced Window management, with minimize, maximize, lock, pin and geometry reset operations. The Frames demo exercises retained widget state across window transitions. Updated the Broker Bar tooltip to distinguish AtlasViewer names from Lua calls. Task 12Q passed all 19 Forever runtime acceptance checks with no reported Lua errors. [Window API](Documentation/API.md#enhanced-window-management)
+- Closed out Tasks 12O through 12O.4 on Forever with no reported Lua errors. The operator accepted the final dialog layout and verified optional LibDataBroker integration alongside Titan Panel. The Task 12O baseline had 35 accepted components and 69 synchronized runtime files. Retail milestone testing was pending at that stage. [Acceptance record](Documentation/ROADMAP.md#task-12o--data-broker-bar)
+- Enlarged the Broker Bar configuration dialog, labeled the separator controls, and added visible horizontal and vertical separator examples. Scrolling remains available on shorter viewports.
+- Added native inline atlas separators, an atlas name and dimensions helper, and two gold gem presets. Moved the independent demo bars closer to the centered, scrollable configuration dialog. Task 12O.3 passed Forever runtime testing, including atlas rendering.
+- Moved the three demo Broker Bars to independent screen positions, compacted the configuration dialog, and added per-bar separator presets. Task 12O.2 passed Forever runtime checks except for the diamond glyph.
+- Added a native Broker Bar entry editor to the demo with custom IDs, immediate selection refresh and overflow feedback. Bars can use seamless entries with independently configurable hover surfaces. Task 12O.1 native functionality was accepted on Forever.
+- Added Data Broker Bar with independent themed bars, scoped entry ordering, and optional read-only LibDataBroker integration. Components → Data demonstrates three independent bars and their controls. [API](Documentation/API.md#data-broker-bar)
+- Added the independent minimap button and optional LibDataBroker and LibDBIcon adapters. Task 12N passed on Forever with 34 accepted components and 66 synchronized runtime files. Stage 1 native behavior and Stage 2 optional integrations passed. In Stage 3 HidingBar discovered LibDBIcon only. Retail milestone testing was pending at that stage. [Acceptance and collector research](Documentation/MinimapCollectorResearch.md)
+- Established the [Author Freedom Principle](AGENTS.md#author-freedom-principle) and aligned the global skill and integration guides. Stable native frame naming and collector-aware placement remain deferred enhancements.
+- Fixed dropdown popups appearing behind controls in dialogs. Popups now follow their owner's frame group, and opening a modal dismisses any open dropdown. The layering correction passed Forever runtime testing.
+- Added line charts, grouped bars, and pie charts with reusable drawing objects and a simulated chart dialog. The chart examples passed Forever runtime testing.
+- Added Anchor Selector, standardized native and LibSharedMedia media previews, and moved cooldown appearance controls into a movable dialog. Native sound kits use the existing dropdown Play-button lifecycle. All 27 Forever operator runtime checks passed.
+- Added optional cooldown text to Item / Spell Icon, with independent swipe control, configurable placement and appearance, and custom formatting. All 17 Forever operator runtime checks passed.
+- Added Item / Spell Icon with asynchronous item data, optional quality and stack overlays, native tooltips, and explicit cooldown presentation. Components / Basic demonstrates source replacement and a simulated cooldown. Passed Forever operator runtime testing.
+- Added Keybind Input for simulated keyboard and optional mouse chords, with validation, clearing and capture cancellation. General now uses five independently scrolling tabs, including a dedicated Media tab. All 23 Forever operator runtime checks passed.
+- Added Dual-List Selector with independent scrolling, transfer-all actions, locked entries, and optional selected ordering. The Data demo includes simulated single and multi-selection examples. All 17 Forever operator runtime checks passed.
+- Added Tree View with node expansion, single selection, optional connection lines, and visible-row reuse. The Data demo includes a simulated hierarchy and right-click actions. Tree View and shared movement passed all 22 Forever operator runtime checks.
+- Standardized standalone Window and Dialog movement from headers and unused backgrounds. Movement is session-only and supports `movable = false`.
+- Added Data Table / List View with stable sorting and selection, fixed headers, and visible-row reuse. The Data demo adds simulated table filtering and right-click row actions. All 18 Forever operator runtime checks passed.
+- Added flat themed Context Menus and a fixed separator below the Component Showcase tabs. All 16 Forever operator runtime checks passed.
+- Added native Status Bars with optional animation and reorganized the Components demo into six independently scrollable categories. All 19 Forever operator runtime checks passed.
+- Extended Color Picker dragging to unused dialog background space. All nine Forever operator runtime checks passed.
+- Added session-only Color Picker header dragging, a default preset palette, optional editable slots, and optional class-color presets. All 11 Forever operator runtime checks passed.
+- Added a reusable RGB/RGBA Color Picker with synchronized color controls, Accept and Cancel, and optional live preview. Its appearance passed Forever operator review.
+- Added reusable Tab Control and Collapsible Section components, with lazy page creation, optional accordion coordination, and scroll-aware Components demo examples. All 11 operator runtime checks passed on Forever.
+- Added reusable Search Box and Multiline Text Box components and Components demo examples for filtering, editing, read-only copying, and character limits. Operator runtime testing passed on Forever.
+- Added a reusable Radio Button Group and Numeric Stepper with examples on the Components demo page. Operator runtime testing passed on Forever.
+- Implemented reusable Label, Separator, and Icon Button components and added the Components demo page. Operator runtime testing passed on Forever.
 - Finalized the OUS2 font population sequence after Retail and Forever cold-start acceptance, and removed the temporary font probe.
 - Updated the demo's bundled LibSharedMedia to source revision r189. LibStub minor remains 12000005.
 - Added opt-in compact font preview tooltips to dropdowns and enabled them in the General media demo.
@@ -17,7 +47,7 @@
 - Defined the approved Midnight Gold palette and documented the visual requirements and planned capabilities.
 - Completed both emblem exports and the 18-icon Midnight Gold runtime collection.
 - Added a reusable Python and Pillow utility for artwork preparation, previews and TGA export. Documented that `Artwork/` and `Tools/` are excluded from future runtime packages.
-- Proposed 40 UI units for main navigation icons. Retail and Forever runtime validation remains pending.
+- Proposed 40 UI units for main navigation icons. Retail and Forever runtime validation was pending during artwork preparation.
 - Added LibStub registration, independent consumer contexts, theme and media lookup, and the first on-demand Midnight Gold window.
 - Added the independent embedded demo and its runtime sync script. The demo opens from `/libousdemo`.
 - Themed the close button and added opt-in window resizing with configurable bounds and a tintable grip. The demo exercises both controls.

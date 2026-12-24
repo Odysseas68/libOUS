@@ -131,7 +131,7 @@ local function createRowPreview(row, style, colors, multiSelect, createPlayButto
     local inset = style.previewInset
     local texture, panel, borderPath, edgeSize
     local appliedPath, appliedEdge
-    local play, hasSound, sound
+    local play, hasSound, sound, playSound
     local specimen, specimenReady
 
     local function resetFont(region, height, flags)
@@ -223,10 +223,10 @@ local function createRowPreview(row, style, colors, multiSelect, createPlayButto
     end
 
     row:HookScript("OnSizeChanged", layout)
-    return function(font, size, texturePath, border, edge, wantsSound, soundPath, text)
-        hasSound, sound = wantsSound, soundPath
+    return function(font, size, texturePath, border, edge, wantsSound, soundAsset, soundPlayer, text)
+        hasSound, sound, playSound = wantsSound, soundAsset, soundPlayer
         if hasSound and not play then
-            play = createPlayButton(row, function() return sound end)
+            play = createPlayButton(row, function() return sound, playSound end)
             local side = style.previewButtonSide
             local offset = side == "RIGHT" and -inset or inset + (multiSelect and style.checkSize or 0)
             play:SetPoint(side, row, side, offset, 0)
@@ -290,6 +290,35 @@ local function createRowPreview(row, style, colors, multiSelect, createPlayButto
     end
 end
 
+local openPopups = {}
+
+function lib.DismissDropdownPopups(root)
+    for popup, owner in pairs(openPopups) do
+        if not root or lib.IsFrameWithin(owner, root) then popup:Hide() end
+    end
+end
+
+local function getPopupOwner(button)
+    local owner = button
+    local parent = owner:GetParent()
+    while parent and parent ~= UIParent and parent:GetParent() do
+        owner, parent = parent, parent:GetParent()
+    end
+    return owner
+end
+
+local function highestFrameLevel(frame, strata)
+    if not frame:IsVisible() then return 0 end
+    local level, frameStrata = frame:GetFrameLevel(), frame:GetFrameStrata()
+    if (issecretvalue and (issecretvalue(level) or issecretvalue(frameStrata))) or frameStrata ~= strata then
+        level = 0
+    end
+    for _, child in ipairs({ frame:GetChildren() }) do
+        level = math.max(level, highestFrameLevel(child, strata))
+    end
+    return level
+end
+
 function lib.contextMethods.CreateDropdown(context, parent, options)
     options = options or {}
     local style, colors, corner = lib.SettingsStyle(context, "dropdown", options)
@@ -316,6 +345,10 @@ function lib.contextMethods.CreateDropdown(context, parent, options)
     local selected = {}
     local soundHandle
 
+    local function playKit(id)
+        return PlaySound(id)
+    end
+
     local function stopPreview()
         local handle = soundHandle
         soundHandle = nil
@@ -329,10 +362,10 @@ function lib.contextMethods.CreateDropdown(context, parent, options)
             style = { cornerRadius = style.previewButtonRadius, glyph = style.previewButtonGlyph,
                 states = style.previewButtonStates },
             onClick = function()
-                local path = getSound()
-                if not path or not row:IsEnabled() or not row:IsVisible() or not popup:IsShown() then return end
+                local asset, playSound = getSound()
+                if not asset or not row:IsEnabled() or not row:IsVisible() or not popup:IsShown() then return end
                 stopPreview()
-                local ok, played, handle = pcall(PlaySoundFile, path, soundChannel)
+                local ok, played, handle = pcall(playSound, asset, soundChannel)
                 if ok and played and type(handle) == "number" and handle > 0 then soundHandle = handle end
             end,
         })
@@ -418,11 +451,9 @@ function lib.contextMethods.CreateDropdown(context, parent, options)
         return true
     end
 
-    local function ensurePopup()
+    local function ensurePopup(popupParent)
         if popup then return end
-        -- A root-level popup escapes the clipping of the owner's scroll viewport.
-        popup = CreateFrame("Frame", nil, UIParent)
-        popup:SetFrameStrata("FULLSCREEN_DIALOG")
+        popup = CreateFrame("Frame", nil, popupParent)
         popup:SetClampedToScreen(true)
         popup:EnableMouse(true)
         popup:EnableKeyboard(true)
@@ -446,6 +477,7 @@ function lib.contextMethods.CreateDropdown(context, parent, options)
             end
         end)
         popup:SetScript("OnHide", function(self)
+            openPopups[self] = nil
             if hideFontTooltip then hideFontTooltip() end
             stopPreview()
             self:UnregisterEvent("GLOBAL_MOUSE_DOWN")
@@ -464,7 +496,15 @@ function lib.contextMethods.CreateDropdown(context, parent, options)
         if not button:IsVisible() or not button:IsEnabled() or InCombatLockdown() then return end
         if options.onOpen then options.onOpen(button) end
         if #entries == 0 or not button:IsVisible() or not button:IsEnabled() or InCombatLockdown() then return end
-        ensurePopup()
+        local owner = getPopupOwner(button)
+        -- Use the top-level owner so the popup escapes nested scroll viewports but stays with its dialog.
+        local popupParent = (owner:IsObjectType("ScrollFrame") or owner:DoesClipChildren()) and UIParent or owner
+        ensurePopup(popupParent)
+        if popup:GetParent() ~= popupParent then popup:SetParent(popupParent) end
+        local strata = button:GetFrameStrata()
+        popup:SetFrameStrata(strata)
+        popup:SetFrameLevel(highestFrameLevel(owner, strata) + 1)
+        popup:SetScale(UIParent:GetEffectiveScale() / popupParent:GetEffectiveScale())
         local focus = GetCurrentKeyBoardFocus()
         if focus and focus.ClearFocus then focus:ClearFocus() end
         local scale = button:GetEffectiveScale() / UIParent:GetEffectiveScale()
@@ -547,12 +587,18 @@ function lib.contextMethods.CreateDropdown(context, parent, options)
             local texture = previewAsset("dropdownStatusbar", entry.texture)
                 or previewAsset("dropdownBackground", entry.background)
             local border = previewAsset("dropdownBorder", entry.border)
-            local wantsSound = soundPreview and entry.sound ~= nil and entry.sound ~= false
-            local sound
+            local wantsSound = soundPreview and (entry.soundKit ~= nil
+                or (entry.sound ~= nil and entry.sound ~= false))
+            local sound, soundPlayer
             if wantsSound then
-                local path = context:ResolveMedia("dropdownSound", entry.sound)
-                if PlaySoundFile and (type(path) == "string" or type(path) == "number") and isKnownFile(path) then
-                    sound = path
+                local kit = entry.soundKit
+                if kit == nil then
+                    local path = context:ResolveMedia("dropdownSound", entry.sound)
+                    if PlaySoundFile and (type(path) == "string" or type(path) == "number") and isKnownFile(path) then
+                        sound, soundPlayer = path, PlaySoundFile
+                    end
+                elseif PlaySound and type(kit) == "number" and kit > 0 and kit % 1 == 0 then
+                    sound, soundPlayer = kit, playKit
                 end
             end
             if (fontPreviewInLabel or font or texture or border or entry.fontSize or wantsSound)
@@ -562,7 +608,7 @@ function lib.contextMethods.CreateDropdown(context, parent, options)
             end
             if previews[index] then
                 previews[index](font, entry.fontSize, texture, border, entry.edgeSize or style.previewEdgeSize,
-                    wantsSound, sound, entry.label)
+                    wantsSound, sound, soundPlayer, entry.label)
             end
             row:Show()
         end
@@ -572,6 +618,7 @@ function lib.contextMethods.CreateDropdown(context, parent, options)
         popup:SetPropagateKeyboardInput(true)
         popup:RegisterEvent("GLOBAL_MOUSE_DOWN")
         popup:RegisterEvent("PLAYER_REGEN_DISABLED")
+        openPopups[popup] = button
         popup:Show()
         local first = byValue[value]
         if multiSelect then first = byValue[getSelectedValues()[1]] end
@@ -620,7 +667,7 @@ function lib.contextMethods.CreateDropdown(context, parent, options)
             local entry = { index = index, value = item.value, label = item.label or tostring(item.value),
                 disabled = item.disabled == true, font = item.font, fontSize = item.fontSize,
                 texture = item.texture, background = item.background, border = item.border, edgeSize = item.edgeSize,
-                sound = item.sound }
+                sound = item.sound, soundKit = item.soundKit }
             nextEntries[index], lookup[item.value] = entry, entry
         end
         close()

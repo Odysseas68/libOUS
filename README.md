@@ -2,7 +2,11 @@
 
 *Discipline. Clarity. Adventure.*
 
-libOUS is an independent library for reusable World of Warcraft windows, widgets, themes, and media. Version **0.0.1** targets Retail (Interface **120107**) and Forever (Interface **16001**). Midnight Gold is the default theme, and each consuming addon owns its layout and settings.
+libOUS is an independent library for reusable World of Warcraft windows, widgets, themes, and media. Version **0.0.1** targets Retail (Interface **120107**) and Forever (Interface **16001**). Midnight Gold is the default theme.
+
+> The library serves the author. The author does not serve the library.
+
+Use the components, backends, themes, and optional integrations that fit your addon. The library provides defaults and safe APIs while you control the architecture, appearance, layout, and behavior. [Author Freedom Principle](AGENTS.md#author-freedom-principle)
 
 ## Quick start
 
@@ -17,11 +21,16 @@ window:Show()
 ```
 
 - [Public API](Documentation/API.md) covers constructors, options, callbacks, widget lifecycles, and examples.
-- [Integration](Documentation/Integration.md) covers installation, loading, packaging, optional LibSharedMedia, and a minimal consuming addon.
+- [Integration](Documentation/Integration.md) covers installation, loading, packaging, optional media, minimap and broker integrations, and a minimal consuming addon.
 - [Theme development](Documentation/ThemeDevelopment.md) covers Midnight Gold visual requirements, theme overrides, media, and the accepted font rendering behavior.
+- [Expansion roadmap](Documentation/ROADMAP.md) covers approved plans for new components, optional services, and an independent Edit Mode.
 
 ## Demo
 
-Run `python Tools/SyncDemo.py` from the project root to refresh the generated embed for the independent `libOUS_Demo` addon. In the client under test, `/libousdemo` opens the sample Dashboard and General pages. The [integration guide](Documentation/Integration.md#package-and-verify) describes the demo's layout, media dependency, and testing workflow.
+Run `python Tools/SyncDemo.py` from the project root to refresh the generated embed for the independent `libOUS_Demo` addon. In the client under test, `/libousdemo` opens the demo, including Dashboard, General, and Components. The [integration guide](Documentation/Integration.md#package-and-verify) describes the demo's layout, media dependency, and testing workflow.
+
+The libOUS 0.0.1 baseline has **36 of 36 accepted features** on Forever, **78 synchronized runtime files**, and **22 passing regression groups**. Retail standalone milestone smoke testing and all **15 optional integration checks** passed. OUS Junk ran alongside Titan Panel on both clients. The operator reported no Lua errors. [Initial milestone acceptance](Documentation/Integration.md#initial-milestone-acceptance) · [Roadmap](Documentation/ROADMAP.md)
+
+Try the Broker Bar under **Components → Data** and the managed window under **Components → Frames**. [Demo atlas workflow](Documentation/Integration.md#atlas-separators-in-the-demo) · [Minimap collector research](Documentation/MinimapCollectorResearch.md)
 
 The global `$odysseus-ui` skill uses these guides for Odysseus UI and libOUS work. Planned work includes additional reusable controls and global settings integration. OUS integration follow-ups include smoother transitions and smaller module switches with readable ON/OFF text.

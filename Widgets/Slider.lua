@@ -2,33 +2,13 @@ local _, addon = ...
 local lib = addon.libOUS
 if not lib then return end
 
-local function decimalPlaces(value)
-    local text = ("%.12g"):format(value)
-    local fraction = text:match("%.(%d+)") or ""
-    local exponent = tonumber(text:match("e([+-]%d+)")) or 0
-    return math.max(0, #fraction - exponent)
-end
-
 function lib.contextMethods.CreateSlider(context, parent, options)
     options = options or {}
     local style, colors, corner = lib.SettingsStyle(context, "slider", options)
     local minimum, maximum = options.min or 0, options.max or 100
     local step = options.step or style.step
     assert(minimum <= maximum and step >= 0, "Slider requires an ordered range and non-negative step")
-    local precision = options.decimalPrecision
-    if precision ~= nil then
-        assert(type(precision) == "number" and precision >= 0 and precision <= 12 and precision % 1 == 0,
-            "Slider decimalPrecision must be an integer from 0 to 12")
-    elseif step > 0 then
-        local places = math.max(decimalPlaces(step), decimalPlaces(minimum), decimalPlaces(maximum))
-        if places <= 12 then precision = places end
-    end
-    local numberFormat = precision and ("%." .. precision .. "f") or "%.7g"
-    local function displayValue(value)
-        local text = numberFormat:format(value)
-        if precision and precision > 0 then text = text:gsub("(%..-)0+$", "%1"):gsub("%.$", "") end
-        return text == "-0" and "0" or text
-    end
+    local displayValue = lib.NumberDisplay("Slider", minimum, maximum, step, options.decimalPrecision)
 
     local frame = CreateFrame("Frame", nil, parent or UIParent)
     frame:SetSize(options.width or style.width, options.height or style.height)
