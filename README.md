@@ -34,3 +34,7 @@ libOUS 0.0.1 at registration revision 4 has **38 accepted features** on Forever.
 Try the Broker Bar under **Components → Data** and the managed window under **Components → Frames**. [Demo atlas workflow](Documentation/Integration.md#atlas-separators-in-the-demo) · [Minimap collector research](Documentation/MinimapCollectorResearch.md)
 
 The global `$odysseus-ui` skill uses these guides for Odysseus UI and libOUS work. Planned work includes additional reusable controls and global settings integration. OUS integration follow-ups include smoother transitions and smaller module switches with readable ON/OFF text.
+
+## License
+
+Original libOUS material that Odysseas68 has the rights to license is available under the [MIT License](LICENSE). Bundled dependencies retain their original terms. The artwork identified as pending provenance review is outside the MIT grant. [Third-party and artwork notices](THIRD_PARTY_NOTICES.md)
