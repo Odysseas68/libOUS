@@ -246,7 +246,12 @@ function lib.contextMethods:CreateWindow(options)
     footer:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -padding, padding)
     footer:SetHeight(footerHeight)
     content:SetPoint("TOPLEFT", header, "BOTTOMLEFT")
-    content:SetPoint("BOTTOMRIGHT", footer, "TOPRIGHT")
+    if footerHeight == 0 then
+        -- Give the body a valid lower anchor even when the footer has no layout area.
+        content:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -padding, padding)
+    else
+        content:SetPoint("BOTTOMRIGHT", footer, "TOPRIGHT")
+    end
 
     if emblem then
         frame.emblemWidget = self:CreateEmblem(header, {
@@ -286,6 +291,7 @@ function lib.contextMethods:CreateWindow(options)
                 button:SetPoint("RIGHT", leftmost, "LEFT", -setup.controlGap, 0)
             end
             leftmost = button
+            spec.button = button
             frame.windowControls[spec.key] = button
             if spec.key == "close" then frame.closeButton = button end
             local tip = self:CreateTooltip(button, { body = spec.hint, hover = true })
@@ -308,13 +314,9 @@ function lib.contextMethods:CreateWindow(options)
     title:SetJustifyH("LEFT")
     title:SetTextColor(colors.primaryText.r, colors.primaryText.g, colors.primaryText.b)
     title:SetText(options.title or "")
-    local function anchorTitle(withoutEmblem)
-        local icon = not withoutEmblem and frame.emblemWidget
-        title:ClearAllPoints()
-        title:SetPoint("LEFT", icon or header, icon and "RIGHT" or "LEFT", icon and style.titleGap or 0, 0)
-        title:SetPoint("RIGHT", leftmost or header, leftmost and "LEFT" or "RIGHT", -style.titleGap, 0)
-    end
-    anchorTitle()
+    local icon = frame.emblemWidget
+    title:SetPoint("LEFT", icon or header, icon and "RIGHT" or "LEFT", icon and style.titleGap or 0, 0)
+    title:SetPoint("RIGHT", leftmost or header, leftmost and "LEFT" or "RIGHT", -style.titleGap, 0)
 
     if options.movable ~= false then
         local stop = lib.EnableFrameMovement(frame, header, setup and function()
@@ -341,13 +343,10 @@ function lib.contextMethods:CreateWindow(options)
     if setup then
         setup.width, setup.height = width, height
         setup.maxWidth, setup.maxHeight = options.maxWidth, options.maxHeight
-        setup.defaultPoints, setup.anchorTitle = { anchor }, anchorTitle
+        setup.defaultPoints, setup.titleGap = { anchor }, style.titleGap
         setup.padding, setup.headerHeight, setup.emblemSize = padding, headerHeight, style.emblemSize
         local compactEmblem = setup.options.minimizedEmblemSize or setup.style.minimizedEmblemSize
         setup.compactEmblem = emblem and math.max(0, compactEmblem) or 0
-        setup.compactMinWidth = 2 * setup.style.minimizedPadding + controlSpan + style.titleGap
-            + (setup.compactEmblem > 0 and setup.compactEmblem + style.titleGap or 0) + 32
-        setup.compactMinHeight = 2 * setup.style.minimizedPadding + math.max(setup.tallest, setup.compactEmblem, 16)
         setup.chromeWidth = 2 * padding + controlSpan + style.titleGap + (emblem and style.emblemSize or 0) + 32
         setup.chromeHeight = 2 * padding + headerHeight + footerHeight + 1
         lib.InstallWindowManagement(frame, setup)

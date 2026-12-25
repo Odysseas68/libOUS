@@ -2,6 +2,10 @@
 
 ## 0.0.1
 
+- Closed the revision 4 milestone with 38 accepted features on Forever. The OUS3 consumer integration from Tasks 13A.4 and 13A.5 passed all 17 Forever checks with no reported Lua errors or blocked actions. Retail runtime testing of revision 4 is pending. [Revision 4 acceptance](Documentation/Integration.md#revision-4-acceptance)
+- Established the LibStub registration revision policy and set `libOUS-1.0` to revision 4 while keeping public version 0.0.1. [Revision policy](Documentation/Integration.md#registration-revision-policy)
+- Added an optional Responsive Grid and a resizable Layout demo with cards, consumer frames, and scroll extent updates. Fixed the footerless window content anchor that left the demo blank. Tasks 12S and 12S.1 passed Forever runtime testing. [Grid API](Documentation/API.md#responsive-grid)
+- Task 12Q.2 dynamic minimized window sizing passed Forever runtime testing.
 - Closed the initial feature milestone with 36 accepted features on Forever, 78 synchronized runtime files, and 22 passing regression groups. Retail standalone smoke testing and 15/15 optional library integration checks passed. OUS Junk coexistence passed on both clients, including 9/9 checks on Forever. The operator reported no Lua errors. Native Titan plugin support remains deferred. [Milestone acceptance](Documentation/Integration.md#initial-milestone-acceptance)
 - Added eight original tintable title-bar icons and theme and consumer overrides for their textures and display size. Task 12Q.1 passed all nine visual and functional checks on Forever. The accepted 0.0.1 baseline has 36 of 36 accepted features, 78 synchronized runtime files, and 22 passing regression groups.
 - Added feature 36, opt-in enhanced Window management, with minimize, maximize, lock, pin and geometry reset operations. The Frames demo exercises retained widget state across window transitions. Updated the Broker Bar tooltip to distinguish AtlasViewer names from Lua calls. Task 12Q passed all 19 Forever runtime acceptance checks with no reported Lua errors. [Window API](Documentation/API.md#enhanced-window-management)

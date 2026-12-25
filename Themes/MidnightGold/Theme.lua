@@ -375,6 +375,10 @@ lib:RegisterTheme("MidnightGold", {
         pressedThumb = "highlightGold",
         disabledThumb = "switchAluminiumMuted",
     },
+    responsiveGrid = {
+        minColumns = 1, maxColumns = 4, minItemWidth = 200, maxItemWidth = false, itemHeight = false,
+        spacingX = 12, spacingY = 12, alignment = "LEFT", flexibleWidth = true,
+    },
     scrollContainer = {
         width = 240, height = 300, gap = 4, scrollStep = 48,
         smoothScroll = false, scrollDuration = 0.16,

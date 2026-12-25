@@ -24,6 +24,7 @@
     <Script file="Widgets\CollapsibleSection.lua" />
     <Script file="Widgets\ScrollBar.lua" />
     <Script file="Widgets\ScrollContainer.lua" />
+    <Script file="Widgets\ResponsiveGrid.lua" />
     <Script file="Widgets\Checkbox.lua" />
     <Script file="Widgets\Slider.lua" />
     <Script file="Widgets\StatusBar.lua" />

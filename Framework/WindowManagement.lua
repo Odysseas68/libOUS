@@ -55,6 +55,8 @@ function lib.InstallWindowManagement(frame, setup)
     local savedStrata, contentShown, footerShown, emblemShown
     local movedLeft, movedTop, movedWhileMinimized
     local changed = options.onStateChanged
+    local title, emblem = frame.title, frame.emblemWidget
+    local compactState, layingOutCompact
 
     local function blocked()
         if frame:IsProtected() then return "protected" end
@@ -104,27 +106,89 @@ function lib.InstallWindowManagement(frame, setup)
         frame:ClearAllPoints()
         frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
     end
+    -- Pack the visible controls and size the one-line title against the scaled screen.
+    local function layoutCompact()
+        if layingOutCompact then return end
+        layingOutCompact = true
+        local pad, gap = style.minimizedPadding, setup.titleGap
+        local chromeWidth, chromeHeight = 2 * pad, 16
+        local last
+        for index = #setup.controls, 1, -1 do
+            local button = setup.controls[index].button
+            if button:IsShown() then
+                local width, height = button:GetSize()
+                chromeWidth = chromeWidth + width + (last and setup.controlGap or gap)
+                chromeHeight = math.max(chromeHeight, height)
+                button:ClearAllPoints()
+                button:SetPoint("RIGHT", last or frame.header, last and "LEFT" or "RIGHT",
+                    last and -setup.controlGap or 0, 0)
+                last = button
+            end
+        end
+
+        local icon = emblem and emblem:IsShown() and emblem
+        if icon then
+            chromeWidth = chromeWidth + icon:GetWidth() + gap
+            chromeHeight = math.max(chromeHeight, icon:GetHeight())
+        end
+
+        local titleWidth = 0
+        if compactState.titleShown and not options.minimizedWidth then
+            local measured = title:GetUnboundedStringWidth()
+            if not issecretvalue(measured) then titleWidth = math.ceil(measured) end
+        end
+        local preferred = options.minimizedWidth or math.max(style.minimizedWidth, chromeWidth + titleWidth)
+        local ratio = scale()
+        local width = math.min(math.max(preferred, chromeWidth + 32), UIParent:GetWidth() / ratio)
+        local barHeight = math.max(options.minimizedHeight or style.minimizedHeight, 2 * pad + chromeHeight)
+        barHeight = math.min(barHeight, UIParent:GetHeight() / ratio)
+        frame:SetSize(width, barHeight)
+        frame.header:SetHeight(math.max(1, barHeight - 2 * pad))
+        title:SetShown(compactState.titleShown and width > chromeWidth)
+        title:ClearAllPoints()
+        if width > chromeWidth then
+            title:SetPoint("LEFT", icon or frame.header, icon and "RIGHT" or "LEFT", icon and gap or 0, 0)
+            title:SetPoint("RIGHT", last or frame.header, last and "LEFT" or "RIGHT", last and -gap or 0, 0)
+        end
+        layingOutCompact = false
+    end
+
+    local function refreshCompact()
+        if minimized and compactState and frame:IsVisible() and not blocked() then layoutCompact() end
+    end
+
+    -- Save the consumer's title and control layout before applying compact-only constraints.
     local function layoutHeader(compact)
         local pad = compact and style.minimizedPadding or setup.padding
-        local height = setup.headerHeight
-        if compact then
-            local ratio = scale()
-            local width = math.max(options.minimizedWidth or style.minimizedWidth, setup.compactMinWidth)
-            local barHeight = math.max(options.minimizedHeight or style.minimizedHeight, setup.compactMinHeight)
-            barHeight = math.min(barHeight, UIParent:GetHeight() / ratio)
-            height = math.max(1, barHeight - 2 * pad)
-            frame:SetSize(math.min(width, UIParent:GetWidth() / ratio), barHeight)
-        end
         frame.header:ClearAllPoints()
         frame.header:SetPoint("TOPLEFT", frame, "TOPLEFT", pad, -pad)
         frame.header:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -pad, -pad)
-        frame.header:SetHeight(height)
-        if frame.emblemWidget then
+        if emblem then
             local size = compact and setup.compactEmblem or setup.emblemSize
-            if size > 0 then frame.emblemWidget:SetSize(size, size) end
-            frame.emblemWidget:SetShown(emblemShown and size > 0)
+            if size > 0 then emblem:SetSize(size, size) end
+            emblem:SetShown(emblemShown and size > 0)
         end
-        setup.anchorTitle(compact and not (emblemShown and setup.compactEmblem > 0))
+        if compact then
+            compactState = {
+                titlePoints = savePoints(title), titleShown = title:IsShown(),
+                wordWrap = title:CanWordWrap(), maxLines = title:GetMaxLines(), controlPoints = {},
+            }
+            for _, spec in ipairs(setup.controls) do
+                compactState.controlPoints[spec.button] = savePoints(spec.button)
+            end
+            title:SetWordWrap(false)
+            title:SetMaxLines(1)
+            layoutCompact()
+        else
+            local saved = compactState
+            compactState = nil
+            frame.header:SetHeight(setup.headerHeight)
+            for button, points in pairs(saved.controlPoints) do applyPoints(button, points) end
+            title:SetWordWrap(saved.wordWrap)
+            title:SetMaxLines(saved.maxLines)
+            title:SetShown(saved.titleShown)
+            applyPoints(title, saved.titlePoints)
+        end
     end
     local function rememberNormal()
         normalWidth, normalHeight = frame:GetSize()
@@ -297,10 +361,22 @@ function lib.InstallWindowManagement(frame, setup)
         frame:HookScript("OnHide", function() down, last = false, nil end)
     end
 
+    -- Native setters and visibility changes update compact geometry without polling.
+    local titleSetters = { "SetText", "SetFormattedText", "SetFont", "SetFontHeight", "SetFontObject", "SetTextScale" }
+    for _, method in ipairs(titleSetters) do hooksecurefunc(title, method, refreshCompact) end
+    hooksecurefunc(frame, "SetScale", refreshCompact)
+    local function watchChrome(region)
+        region:HookScript("OnShow", refreshCompact)
+        region:HookScript("OnHide", refreshCompact)
+        region:HookScript("OnSizeChanged", refreshCompact)
+    end
+    for _, spec in ipairs(setup.controls) do watchChrome(spec.button) end
+    if emblem then watchChrome(emblem) end
+
     local events = CreateFrame("Frame", nil, frame)
     local function updateScreen()
         if blocked() then return end
-        if minimized then layoutHeader(true)
+        if minimized then layoutCompact()
         elseif maximized then maximizeGeometry() end
     end
     events:SetScript("OnEvent", updateScreen)

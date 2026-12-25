@@ -12,7 +12,23 @@ Install the library as `Interface/AddOns/libOUS/` with [libOUS.toc](../libOUS.to
 
 Copy the runtime under `Interface/AddOns/<host>/Libs/libOUS/`. In the consuming addon's TOC, list `Libs\libOUS\libOUS.xml` before any Lua or XML that calls the library. The embedded copy loads through the host's TOC and needs no standalone TOC entry. Do not copy the demo as a prerequisite.
 
-The shared manifest loads LibStub, initialization, the theme and media registries, helpers, Midnight Gold, widgets, the window, and the dialog in dependency order. Initialization calls `LibStub:NewLibrary("libOUS-1.0", 1)`. The registration minor is separate from the addon version string `0.0.1`. An equal or newer registered minor skips that copy's initialization. A compatible future upgrade must preserve the library object and existing consumer references. Acquire the library through LibStub after the manifest finishes rather than relying on a host's private addon table.
+The shared manifest loads LibStub, initialization, the theme and media registries, helpers, Midnight Gold, widgets, the window, and the dialog in dependency order. Acquire the library through LibStub after the manifest finishes. LibStub returns the active library and its registration revision with `local lib, revision = LibStub("libOUS-1.0")`.
+
+### Registration revision policy
+
+The active runtime registers `libOUS-1.0` at revision **4**. The registration revision is LibStub's numeric minor and is independent of the public version `0.0.1`.
+
+| Revision | Runtime milestone |
+| --- | --- |
+| 1 | Initial feature milestone. |
+| 2 | Task 12Q.2 dynamic minimized window sizing. |
+| 3 | Task 12S Responsive Grid. |
+| 4 | Task 12S.1 footerless window content fix. |
+
+- Increment the revision for runtime implementation changes, new features, public API changes, bug fixes, and runtime theme or media changes. Documentation, demo-only changes and development tooling require no increment.
+- Consumer synchronization preserves the upstream revision. Each distributed revision identifies one runtime implementation. Never reuse a distributed revision for a different runtime.
+- A higher revision upgrades the existing library table in place. The active copy supplies built-in themes and their media paths. Existing contexts retain their selections and overrides and use the updated context methods. Consumer-registered themes remain under their original keys, except keys explicitly replaced by the loading copy. An equal or lower revision skips its own initialization, so the active copy's state and media root stay in effect.
+- Frames and widgets constructed before an upgrade keep their existing scripts, callbacks, local state and applied assets. Constructor fixes and new defaults take effect on newly constructed objects. Consumers that need the newer behavior should create those objects after the desired revision is active. Reacquire the built-in theme through `GetTheme()` and resolve media again when needed. Cached theme tables, paths and function references can still refer to the earlier copy.
 
 ## Consumer context and storage
 
@@ -57,6 +73,8 @@ In the operator's installed AtlasViewer version, **Inline** copies a `CreateAtla
 Opt in on a standalone `CreateWindow` and retain the frame across reopenings. For example, `management = { controls = { lock = true, pin = true, minimize = true, maximize = true } }` adds all four controls alongside the existing Close button. Put navigation and other collapsible UI under `window.content` or `window.footer`. Keep the header for title-bar controls. [Window API](API.md#enhanced-window-management)
 
 Set the default `position`, `width` and `height` in the constructor for the reset actions. If you persist position or dimensions, save normal geometry in your own addon settings. Pinned windows and their dropdowns and context menus use `FULLSCREEN` below libOUS dialogs at `FULLSCREEN_DIALOG`. Opening a modal dismisses open dropdowns, context menus and window-control tooltips so modal content can take focus.
+
+In the demo, open **Components → Frames → Enhanced Window Management** and minimize the example window. Use **Cycle managed window title** in the Frames page to switch between the short title, **Odysseus Utility Suite**, and a deliberately overlong title while the bar stays minimized. Check the single-line title, screen-width cap, and movement and restoration with the bar resized.
 
 ## Minimal addon
 
@@ -106,6 +124,30 @@ Run `/examplesettings` after login. The command creates the window on first use 
 - The generated demo uses the manifest, its Lua graph, and theme TGAs. `python Tools/SyncDemo.py` rebuilds `Demo/libOUS_Demo/Libs/libOUS/` only. It leaves demo-owned LibSharedMedia and CallbackHandler siblings intact. The generated copy is ignored by Git. Include it when staging the demo itself for operator testing. Development artwork, tooling and tests are outside the runtime package.
 - The independent demo command is `/libousdemo`. Its sample window is 1050 × 700 with limits of 800 × 500 and 1600 × 1000 UI units. Dashboard starts with responsive cards and 61 × 24 switches. General shows session-only controls, editable sliders, dialogs and hover tooltips. The emblem rotates on hover or can drag the window. Use the wheel or vertical scrollbar to reach all examples. These choices do not constrain consumer layouts.
 - Run focused checks before testing in-game. Forever is the primary development client and Retail is tested at major milestones. Check both clients where APIs differ and before production integration. Treat modelled or offline checks separately from native runtime observations.
+
+## Responsive layouts in scroll containers
+
+Anchor the grid to the left and right sides of the scroll content so layout uses its width, including any space reserved for the scrollbar. Create each widget under the grid and add it in display order. Keep widget callbacks and persistence in the consumer. [Responsive grid API](API.md#responsive-grid)
+
+```lua
+local scroll = UI:CreateScrollContainer(window.content, { hideWhenFits = true })
+scroll:SetAllPoints(window.content)
+
+local grid = UI:CreateResponsiveGrid(scroll.content, {
+    minColumns = 1, maxColumns = 4, minItemWidth = 200, maxItemWidth = 320,
+    onLayoutChanged = function(_, contentHeight) scroll:SetContentHeight(contentHeight) end,
+})
+grid:SetPoint("TOPLEFT", scroll.content, "TOPLEFT")
+grid:SetPoint("TOPRIGHT", scroll.content, "TOPRIGHT")
+grid:AddChild(UI:CreateCard(grid, { title = "Overview" }))
+scroll:SetContentHeight(grid:GetContentHeight())
+```
+
+## Revision 4 acceptance
+
+libOUS 0.0.1 at LibStub revision 4 has 38 accepted features on Forever. This milestone includes dynamic minimized window width (12Q.2), Responsive Layout (12S), the footerless window anchoring fix (12S.1), and the registration revision policy (12T).
+
+The operator passed all 17 Forever checks for the OUS3 consumer integration (13A.4 and 13A.5), with no reported Lua errors or blocked actions. Retail runtime testing of revision 4 is pending. The Retail results below describe the initial milestone.
 
 ## Initial milestone acceptance
 

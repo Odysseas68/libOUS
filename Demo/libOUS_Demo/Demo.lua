@@ -954,7 +954,92 @@ local function addTextExamples(content, add)
     }))
 end
 
-local function addLayoutExamples(content, add, _, relayout)
+local function createResponsiveLayoutExample(owner)
+    local example = UI:CreateWindow({
+        title = "Responsive Layout", width = 830, height = 490, resizable = true,
+        minWidth = 540, minHeight = 340, position = { relativeTo = UIParent },
+    })
+    local body = example.content
+    local scroll = UI:CreateScrollContainer(body, demoScroll({ hideWhenFits = true }))
+    scroll:SetPoint("TOPLEFT", body, "TOPLEFT", 0, -138)
+    scroll:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT")
+    local status = UI:CreateLabel(body, { text = "Resize the window to reflow the grid.", width = 460 })
+    status:SetPoint("TOPLEFT", body, "TOPLEFT", 0, -104)
+    local grid = UI:CreateResponsiveGrid(scroll.content, {
+        minColumns = 1, maxColumns = 4, minItemWidth = 200, maxItemWidth = 240,
+        onLayoutChanged = function(_, height, columns)
+            scroll:SetContentHeight(height)
+            status:SetText(("%d columns · %d units of content"):format(columns, math.floor(height + 0.5)))
+        end,
+    })
+    grid:SetPoint("TOPLEFT", scroll.content, "TOPLEFT")
+    grid:SetPoint("TOPRIGHT", scroll.content, "TOPRIGHT")
+
+    local function picker(caption, x, y, entries, value, change)
+        local label = UI:CreateLabel(body, { text = caption, width = 154, style = "secondary", height = 16 })
+        label:SetPoint("TOPLEFT", body, "TOPLEFT", x, -y)
+        local control = UI:CreateDropdown(body, { width = 154, entries = entries, value = value,
+            onValueChanged = function(_, nextValue) change(nextValue) end })
+        control:SetPoint("TOPLEFT", body, "TOPLEFT", x, -y - 16)
+    end
+    picker("Columns", 0, 0, {
+        { value = 1, label = "1 to 4" }, { value = 2, label = "Prefer 2, up to 3" },
+    }, 1, function(min) grid:SetLayout({ minColumns = min, maxColumns = min == 1 and 4 or 3 }) end)
+    picker("Item width", 166, 0, {
+        { value = "flex", label = "Flexible" }, { value = "fixed", label = "Fixed at 200" },
+    }, "flex", function(value) grid:SetLayout({ flexibleWidth = value == "flex" }) end)
+    picker("Maximum item width", 332, 0, {
+        { value = 240, label = "240 units" }, { value = 320, label = "320 units" },
+    }, 240, function(value) grid:SetLayout({ maxItemWidth = value }) end)
+    picker("Alignment and spacing", 0, 52, {
+        { value = "LEFT", label = "Left / compact" },
+        { value = "CENTER", label = "Center / standard" },
+        { value = "RIGHT", label = "Right / wide" },
+    }, "LEFT", function(value)
+        local spacing = ({ LEFT = 8, CENTER = 12, RIGHT = 20 })[value]
+        grid:SetLayout({ alignment = value, spacingX = spacing, spacingY = spacing })
+    end)
+    grid:SetLayout({ spacingX = 8, spacingY = 8 })
+
+    local cards = {}
+    for index = 1, 7 do
+        local number = index
+        local card = UI:CreateCard(grid, {
+            title = "Sample card " .. number, description = "Resize the window to change the number of columns.",
+            height = 88, iconKey = "icon.General", switch = { value = number % 2 == 0 },
+            onClick = function() status:SetText("Opened sample card " .. number) end,
+        })
+        cards[index] = card
+        grid:AddChild(card)
+    end
+    local extra = CreateFrame("Frame", nil, grid)
+    extra:SetHeight(66)
+    UI:CreateLabel(extra, { text = "Consumer-created frame", width = 185 }):SetPoint("TOPLEFT")
+    UI:CreateCheckbox(extra, { text = "Remember this choice", width = 178 })
+        :SetPoint("TOPLEFT", extra, "TOPLEFT", 0, -24)
+    grid:AddChild(extra)
+
+    local extraAdded = true
+    local function action(text, x, run)
+        UI:CreateButton(body, { text = text, width = 154, onClick = run })
+            :SetPoint("TOPLEFT", body, "TOPLEFT", x, -68)
+    end
+    action("Hide / show first card", 166, function() cards[1]:SetShown(not cards[1]:IsShown()) end)
+    action("Remove / add frame", 332, function()
+        if extraAdded then
+            grid:RemoveChild(extra)
+            extra:Hide()
+        else
+            extra:Show()
+            grid:AddChild(extra)
+        end
+        extraAdded = not extraAdded
+    end)
+    owner:HookScript("OnHide", function() example:Hide() end)
+    return example
+end
+
+local function addLayoutExamples(content, add, _, relayout, page)
     local feedback = UI:CreateLabel(content, { text = "Click the card or choose a navigation entry.", width = 370 })
     add(UI:CreateCard(content, {
         title = "Display card", description = "The card and its switch act independently.", iconKey = "icon.General",
@@ -989,6 +1074,11 @@ local function addLayoutExamples(content, add, _, relayout)
             end
         end),
     }))
+    local responsive
+    add(UI:CreateButton(content, { text = "Open Responsive Layout", width = 226, onClick = function()
+        if not responsive then responsive = createResponsiveLayoutExample(page) end
+        responsive:Show()
+    end }))
 end
 
 local function addMinimapExamples(content, add)
@@ -1144,8 +1234,21 @@ local function addFrameExamples(content, add, _, _, page)
         end),
     }))
     local managed
+    local titles = {
+        "Enhanced Window Management",
+        "OUS",
+        "Odysseus Utility Suite",
+        ("Odysseus Utility Suite – "):rep(16) .. "End of title",
+    }
+    local titleIndex = 1
     add(UI:CreateButton(content, { text = "Enhanced Window Management", width = 246, onClick = function()
         if not managed then managed = createManagedWindowExample(page) end
+        managed:Show()
+    end }))
+    add(UI:CreateButton(content, { text = "Cycle managed window title", width = 246, onClick = function()
+        if not managed then managed = createManagedWindowExample(page) end
+        titleIndex = titleIndex % #titles + 1
+        managed.title:SetText(titles[titleIndex])
         managed:Show()
     end }))
     add(UI:CreateLabel(content, { text = "Hover over the emblem to animate it.", width = 300 }))

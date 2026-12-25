@@ -55,7 +55,7 @@ Apply the [Author Freedom Principle](../AGENTS.md#author-freedom-principle) to c
 | Planned capability | Expected behavior | Example consumer use |
 | --- | --- | --- |
 | Optional settings binding | Connect widget values to consumer-provided settings access. | Keep a checkbox synchronized with an addon preference. |
-| Optional layout helpers | Assist with alignment and spacing while preserving caller control. | Lay out a column of settings rows. |
+| Optional layout helpers | Assist with alignment and spacing while preserving caller control. The first helper, Responsive Grid, passed Forever runtime testing. | Lay out dashboard cards or a column of settings rows. |
 | Rich text markup | Evaluate a limited, documented formatting model for text content. | Style sections of an addon's help text. |
 | Declarative UI markup | Evaluate optional data-driven descriptions for building UI from the public components. | Describe a consumer-owned settings page without changing how its values are stored. |
 | Frame positioning and restoration | Apply and restore consumer-supplied placements, with optional persistent anchoring to `UIParent` or another registered frame. | Reopen a utility window where the user left it or keep a status panel attached to it. |
@@ -180,11 +180,21 @@ Deferred. Evaluate author-controlled dynamic text as a separate task, using the 
 
 Feature 36 passed all 19 Forever runtime acceptance checks with no reported Lua errors. It extends `CreateWindow` with optional minimize, maximize, lock and pin controls, preserves window content through state changes, and supports resetting to consumer-defined geometry. Task 12Q.1's themed title-bar icons passed all nine visual and functional checks on Forever. The accepted libOUS 0.0.1 baseline has 36 of 36 accepted features, 78 synchronized runtime files, and 22 passing regression groups. Persistent positioning and Edit Mode remain separate planned work. [Enhanced window API](API.md#enhanced-window-management)
 
+Task 12Q.2's dynamic minimized window sizing passed Forever runtime testing. The compact title bar continues to size around the title, emblem and enabled controls. [Enhanced window API](API.md#enhanced-window-management)
+
 ## Task 12R — Initial feature milestone
 
 The libOUS 0.0.1 baseline has **36 accepted features** on Forever, **78 synchronized runtime files**, and **22 passing regression groups**. Forever accepted enhanced windows (19/19), title-bar icons (9/9), and OUS Junk coexistence (9/9). Retail passed standalone milestone smoke testing and optional library integration (15/15). The operator reported no Lua errors. [Acceptance scope](Integration.md#initial-milestone-acceptance)
 
 OUS Junk coexistence is accepted on both clients through the existing pure-LDB architecture. Native Titan compatibility remains deferred and runtime-unverified. Future optional DogTag research, rich text markup, declarative UI markup, layout and configuration services, Edit Mode, additional themes, and production OUS integration remain planned. [Titan closeout](TitanPluginResearch.md#task-12r--runtime-closeout)
+
+## Task 12S — Responsive layout
+
+Forever accepted Responsive Grid and the Task 12S.1 footerless window content fix. The grid reflows existing child frames on width or visibility changes and reports content height for scroll integration. It is an optional layout helper with a demo under Components → Layout. Broader layout and configuration services remain planned. [Responsive grid API](API.md#responsive-grid)
+
+## Task 12U — Revision 4 closeout
+
+The libOUS 0.0.1 revision 4 baseline has 38 accepted features on Forever. It includes the Task 12T registration policy and the accepted OUS3 integration from Tasks 13A.4 and 13A.5. Retail runtime testing of this revision is pending. [Revision 4 acceptance](Integration.md#revision-4-acceptance)
 
 ## Development and validation
 

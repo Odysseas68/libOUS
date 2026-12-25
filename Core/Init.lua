@@ -1,6 +1,6 @@
 local host, addon = ...
 
-local lib = LibStub:NewLibrary("libOUS-1.0", 1)
+local lib = LibStub:NewLibrary("libOUS-1.0", 4)
 addon.libOUS = lib
 if not lib then return end
 

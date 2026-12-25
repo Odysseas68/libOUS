@@ -10,7 +10,7 @@ Use the components, backends, themes, and optional integrations that fit your ad
 
 ## Quick start
 
-Load the library through its standalone TOC or embed `Libs/libOUS/libOUS.xml` before your addon code. The shared manifest registers `libOUS-1.0` with LibStub at revision 1.
+Load the library through its standalone TOC or embed `Libs/libOUS/libOUS.xml` before your addon code. The shared manifest registers `libOUS-1.0` with LibStub at revision 4. [Registration revision policy](Documentation/Integration.md#registration-revision-policy)
 
 ```lua
 local lib = LibStub("libOUS-1.0")
@@ -29,7 +29,7 @@ window:Show()
 
 Run `python Tools/SyncDemo.py` from the project root to refresh the generated embed for the independent `libOUS_Demo` addon. In the client under test, `/libousdemo` opens the demo, including Dashboard, General, and Components. The [integration guide](Documentation/Integration.md#package-and-verify) describes the demo's layout, media dependency, and testing workflow.
 
-The libOUS 0.0.1 baseline has **36 of 36 accepted features** on Forever, **78 synchronized runtime files**, and **22 passing regression groups**. Retail standalone milestone smoke testing and all **15 optional integration checks** passed. OUS Junk ran alongside Titan Panel on both clients. The operator reported no Lua errors. [Initial milestone acceptance](Documentation/Integration.md#initial-milestone-acceptance) · [Roadmap](Documentation/ROADMAP.md)
+libOUS 0.0.1 at registration revision 4 has **38 accepted features** on Forever. The OUS3 consumer integration passed **17 of 17** Forever checks with no reported Lua errors or blocked actions. Retail runtime testing of revision 4 is pending. [Revision 4 acceptance](Documentation/Integration.md#revision-4-acceptance) · [Initial milestone acceptance](Documentation/Integration.md#initial-milestone-acceptance) · [Roadmap](Documentation/ROADMAP.md)
 
 Try the Broker Bar under **Components → Data** and the managed window under **Components → Frames**. [Demo atlas workflow](Documentation/Integration.md#atlas-separators-in-the-demo) · [Minimap collector research](Documentation/MinimapCollectorResearch.md)
 

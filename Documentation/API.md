@@ -1,6 +1,6 @@
 # libOUS public API
 
-This reference covers libOUS 0.0.1, registered as `libOUS-1.0` with LibStub revision 1. See [Integration](Integration.md) for loading and [Theme development](ThemeDevelopment.md) for supported style fields and the Midnight Gold defaults.
+This reference covers libOUS 0.0.1, registered as `libOUS-1.0` with LibStub revision 4. See [Integration](Integration.md) for loading and [Theme development](ThemeDevelopment.md) for supported style fields and the Midnight Gold defaults.
 
 ## Conventions
 
@@ -15,8 +15,8 @@ This reference covers libOUS 0.0.1, registered as `libOUS-1.0` with LibStub revi
 
 | API | Contract |
 | --- | --- |
-| `LibStub("libOUS-1.0")` | Returns the registered library. Pass `true` as LibStub's second argument for an optional lookup that can return `nil`. |
-| `lib.version` | Version string, currently `"0.0.1"`. Distinct from LibStub revision 1. |
+| `LibStub("libOUS-1.0")` | Returns the registered library and its numeric registration revision. Pass `true` as LibStub's second argument for an optional lookup that can return `nil`. |
+| `lib.version` | Public version string, currently `"0.0.1"`. The registration revision is reported separately by LibStub. |
 | `lib:RegisterTheme(key, definition)` | Registers or replaces a definition table under a non-empty string key. Returns no value. |
 | `lib:GetTheme([key])` | Returns the registered definition, or `nil` for an unknown key. Omitting the key selects Midnight Gold. The return is the definition itself. |
 | `lib:CreateContext(name, [options])` | Returns an independent UI context. `name` is a non-empty string. `options.theme` is a registered key and defaults to `"MidnightGold"`. `options.media` is an optional map copied at the top level. An unknown theme is an error. |
@@ -66,10 +66,12 @@ Use texture paths or file IDs for `icon` and `activeIcon`, or supply the named w
 | --- | --- |
 | `controlWidth`, `controlHeight`, `controlGap` | 26 × 26 UI units with a 4-unit gap. Individual dimensions override these values and the theme. |
 | `controlIconSize` | 16 UI units. Individual `iconSize` overrides the shared size. Icons are limited to the shorter button dimension. |
-| `minimizedWidth`, `minimizedHeight`, `minimizedEmblemSize` | 360 × 40 UI units with a 24-unit emblem. Use 0 to hide the compact emblem. The collapsed size accommodates the title and controls where the screen allows. |
+| `minimizedWidth`, `minimizedHeight`, `minimizedEmblemSize` | Midnight Gold uses 360 UI units as the automatic width floor, 40 for height, and 24 for the compact emblem. Use 0 for `minimizedEmblemSize` to omit the emblem. An explicit `management.minimizedWidth` requests a fixed width, subject to the chrome minimum and available screen width. |
 | `doubleClickMinimize` | Off. Enable it for two nearby left clicks on open header space. Interactive controls and header dragging keep their input. |
 | `screenMargin` | 24 UI units on each side when maximized. Maximization uses centered UIParent geometry, respects configured maxima, and can reduce margins to leave room for the title bar. Available screen space takes precedence if smaller than the normal resize minimum. |
 | `onStateChanged` | Optional `(window, state, value)` callback. State names are `minimized`, `maximized`, `locked` and `pinned`. Controls and header double-click notify on changes. Public setters are silent unless passed `true` for `notify`. |
+
+Without an explicit width, the compact bar measures the rendered title and adds space for the visible controls, compact emblem, padding and gaps. The title stays on one line and uses native truncation when it exceeds the available space. The screen limit uses the window's effective scale. Compact geometry updates on minimize, show, screen or scale changes, direct title text or font changes, and control or emblem visibility and size changes. Restore returns the title's original wrapping and anchor settings.
 
 | Window method | Behavior |
 | --- | --- |
@@ -249,6 +251,26 @@ local check = UI:CreateCheckbox(window.content, { text = "Show caption" })
 check:SetPoint("TOPLEFT", toggle, "BOTTOMLEFT", 0, -8)
 check:SetValue(true)
 ```
+
+## Responsive grid
+
+`UI:CreateResponsiveGrid([parent], [options]) → grid` creates a frame that lays out existing unprotected direct children, such as cards and ordinary WoW frames. Create the children with the grid as parent, then register them in display order. Anchor the grid or set its width explicitly. When neither `width` nor a theme width is supplied, the constructor starts with the parent's current width. The grid updates on width changes, child show or hide, and natural child height changes. It reconciles visibility again when shown.
+
+| Option | Default and behavior |
+| --- | --- |
+| `minColumns`, `maxColumns` | 1 and 4. Positive integers. In flexible mode the grid can shrink items below their preferred width to reach the preferred minimum column count. If even one unit per column plus the gaps will not fit, it uses fewer columns. |
+| `minItemWidth`, `maxItemWidth` | Preferred width 200 UI units and no upper limit. Supply a maximum at least as large as the preferred width. Pass `false` to clear the maximum. |
+| `flexibleWidth` | `true`. Flexible items share the available row width, up to the maximum. Fixed items use `minItemWidth` and reduce the column count as space narrows. A single item can shrink to the available width. |
+| `itemHeight` | Natural child height. A positive number assigns a consistent height. Use `false` to resume measuring each child's current height. |
+| `spacingX`, `spacingY` | 12 UI units each. Row height follows the tallest item in the row, with no trailing vertical gap. |
+| `alignment` | `"LEFT"`. Also accepts `"CENTER"` and `"RIGHT"`. Alignment applies to each row, including a partial final row. |
+| `onLayoutChanged` | Optional `(grid, contentHeight, columns)` callback when the calculated height or column count changes. Use it to update scroll content height. |
+
+`grid:AddChild(child) → ok[, reason]` appends an unprotected direct child. Duplicate registration is rejected. `grid:RemoveChild(child) → ok[, reason]` removes a managed frame and clears its layout anchors while it remains an unprotected direct child. Removal keeps the frame, its current size, visibility flag and widget state. Remove a child before reparenting it.
+
+`grid:SetLayout(patch) → ok[, reason]` applies supplied layout options and reflows. Invalid patches leave the old layout intact. `grid:Refresh() → ok[, reason]` requests a new calculation. Use it after an explicit layout change beyond the watched geometry. Calls during layout return `false, "busy"`. A nested refresh request is delayed, and the callback only fires for a change in the reported metrics.
+
+`grid:GetContentHeight() → height` and `grid:GetColumnCount() → columns` return 0 for an empty grid. Hiding an item excludes it from both calculations and preserves its order when shown again. The grid owns managed child anchors and dimensions during layout. The consumer owns the grid's own frame height, scrolling, and widget behavior.
 
 ## Scrolling
 

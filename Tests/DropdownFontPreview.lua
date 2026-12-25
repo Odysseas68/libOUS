@@ -25,6 +25,15 @@ function CreateFrame(kind, name, parent)
     return frame
 end
 
+function hooksecurefunc(object, method, hook)
+    local original = assert(object[method])
+    object[method] = function(...)
+        local first, second = original(...)
+        hook(...)
+        return first, second
+    end
+end
+
 function Widget:SetScript(key, fn) self.scripts[key] = fn end
 function Widget:GetScript(key) return self.scripts[key] end
 function Widget:HasScript(key) return key ~= "OnDisable" or self.kind == "Button" or self.kind == "EditBox" end
@@ -133,10 +142,14 @@ function Widget:EnableMouse(enabled) self.mouseEnabled = enabled end
 function Widget:SetMouseClickEnabled(enabled) self.mouseClickEnabled = enabled end
 function Widget:SetClampedToScreen(clamped) self.clamped = clamped end
 function Widget:GetStringWidth() return #(self.text or "") * 6 end
-Widget.GetUnboundedStringWidth = Widget.GetStringWidth
+function Widget:GetUnboundedStringWidth() return self:GetStringWidth() * (self.textScale or 1) end
 function Widget:SetJustifyH(value) self.justifyH = value end
 function Widget:SetJustifyV(value) self.justifyV = value end
 function Widget:SetWordWrap(value) self.wrap = value end
+function Widget:CanWordWrap() return self.wrap ~= false end
+function Widget:SetMaxLines(lines) self.maxLines = lines end
+function Widget:GetMaxLines() return self.maxLines or 0 end
+function Widget:SetTextScale(scale) self.textScale = scale end
 function Widget:SetVertexColor(...) self.tint = {...} end
 function Widget:SetVertexOffset(index, x, y)
     self.vertices = self.vertices or {}
@@ -257,6 +270,7 @@ function Widget:SetText(text, userInput)
     self:Fire("OnTextChanged", userInput)
 end
 function Widget:GetText() return self.text end
+function Widget:SetFormattedText(format, ...) self:SetText(format:format(...)) end
 function Widget:ClearText() self.text = "" end
 function Widget:GetUnboundedStringWidthForText(text) return self.font and #text * 6 or 0 end
 
@@ -3304,7 +3318,17 @@ local function testManagedWindows()
         return child.title and child.title:GetText() == "Enhanced Window Management"
     end))
     local count = #UIParent.children
-    assert(demo.windowControls.pin and demo:Minimize() and demo:Restore())
+    local cycle = assert(find(page.children[1].content.children, function(child)
+        return child.label and child.label.text == "Cycle managed window title"
+    end))
+    assert(demo.windowControls.pin and demo:Minimize())
+    click(cycle)
+    assert(demo:IsMinimized() and demo.title:GetText() == "OUS")
+    click(cycle)
+    assert(demo.title:GetText() == "Odysseus Utility Suite")
+    click(cycle)
+    assert(demo:GetWidth() == UIParent:GetWidth())
+    assert(demo:Restore())
     demo:Hide()
     click(launcher)
     assert(demo:IsShown() and #UIParent.children == count)
@@ -3312,8 +3336,181 @@ local function testManagedWindows()
     cursorX, cursorY = oldCursorX, oldCursorY
 end
 
+local function testCompactTitleWidths()
+    local oldWidth, oldHeight = UIParent:GetSize()
+    local window = context:CreateWindow({
+        width = 620, height = 420, title = "OUS",
+        management = { controls = { lock = true, pin = true, minimize = true, maximize = true } },
+    })
+    local title, controls = window.title, window.windowControls
+    title:SetMaxLines(2)
+    title:ClearAllPoints()
+    title:SetPoint("LEFT", window.header, "LEFT", 64, 0)
+    controls.close:ClearAllPoints()
+    controls.close:SetPoint("RIGHT", window.header, "RIGHT", 3, 0)
+    window:Show()
+    assert(window:Minimize() and window:GetWidth() == 360)
+    assert(not title:CanWordWrap() and title:GetMaxLines() == 1)
+    assert(not window:GetScript("OnUpdate"))
+    title:SetFormattedText("%s Utility Suite", "Odysseus")
+    title:SetTextScale(2)
+    local fullTitleWidth = 198 + title:GetUnboundedStringWidth()
+    assert(window:GetWidth() == fullTitleWidth)
+    controls.pin:Hide()
+    assert(window:GetWidth() == fullTitleWidth - 30)
+    assert(select(2, controls.lock:GetPoint(1)) == controls.minimize)
+    window.emblemWidget:Hide()
+    assert(window:GetWidth() == fullTitleWidth - 30 - 32)
+    controls.lock:SetWidth(38)
+    assert(window:GetWidth() == fullTitleWidth - 30 - 32 + 12)
+    controls.pin:Show()
+    window.emblemWidget:Show()
+    assert(window:GetWidth() == fullTitleWidth + 12)
+
+    title:SetText(("Odysseus Utility Suite "):rep(16))
+    assert(window:GetWidth() == UIParent:GetWidth() and title:GetMaxLines() == 1)
+    UIParent:SetSize(800, 500)
+    window:SetScale(2)
+    assert(window:GetWidth() == 400)
+    window:SetScale(10)
+    assert(window:GetWidth() == 80 and not title:IsShown())
+    window:SetScale(1)
+    assert(window:GetWidth() == 800 and title:IsShown())
+    combat = true
+    title:SetText("Short")
+    assert(window:GetWidth() == 800)
+    combat = false
+    local events = assert(find(window.children, function(child) return child.events.PLAYER_REGEN_ENABLED end))
+    events:Fire("OnEvent", "PLAYER_REGEN_ENABLED")
+    assert(window:GetWidth() == 360)
+    assert(window:Restore() and window:GetWidth() == 620 and window:GetHeight() == 420)
+    assert(title:CanWordWrap() and title:GetMaxLines() == 2 and select(4, title:GetPoint(1)) == 64)
+    assert(select(4, controls.close:GetPoint(1)) == 3)
+    window:Hide()
+    UIParent:SetSize(oldWidth, oldHeight)
+
+    local fixed = context:CreateWindow({
+        title = ("Long title "):rep(16), emblem = false, closeButton = false,
+        management = { controls = { minimize = { width = 38 } }, minimizedWidth = 250 },
+    })
+    fixed:Show()
+    assert(fixed:Minimize() and fixed:GetWidth() == 250)
+    fixed.title:SetText("OUS")
+    assert(fixed:GetWidth() == 250 and fixed.title:GetMaxLines() == 1)
+    assert(fixed:Restore())
+    fixed:Hide()
+
+    local lib = LibStub("libOUS-1.0")
+    lib:RegisterTheme("CompactWidthTest", { window = { management = { minimizedWidth = 0 } } })
+    local compactContext = lib:CreateContext("Compact width test", { theme = "CompactWidthTest" })
+    local minimal = compactContext:CreateWindow({
+        title = "Odysseus Utility Suite", closeButton = false, emblem = false, management = {},
+    })
+    minimal:Show()
+    assert(minimal:Minimize() and minimal:GetWidth() == 12 + minimal.title:GetUnboundedStringWidth())
+    minimal:Hide()
+end
+
+local function testResponsiveGrid()
+    local oldAfter, delayed = C_Timer.After, {}
+    C_Timer.After = function(_, callback) delayed[#delayed + 1] = callback end
+    local scroll = context:CreateScrollContainer(UIParent, { width = 420, height = 120 })
+    scroll.viewport:SetSize(420, 120)
+    local changes, reenter = 0, false
+    local grid = context:CreateResponsiveGrid(scroll.content, {
+        width = 420, minItemWidth = 120, maxItemWidth = 150, spacingX = 10, spacingY = 7, alignment = "RIGHT",
+        onLayoutChanged = function(widget, height)
+            changes = changes + 1
+            scroll:SetContentHeight(height)
+            if reenter then
+                local ok, reason = widget:Refresh()
+                assert(not ok and reason == "busy")
+            end
+        end,
+    })
+    local function child(height)
+        local frame = CreateFrame("Frame", nil, grid)
+        frame:SetHeight(height)
+        assert(grid:AddChild(frame))
+        return frame
+    end
+    local a, b, c, d = child(30), child(50), child(20), child(40)
+    assert(grid:GetColumnCount() == 3 and grid:GetContentHeight() == 97 and scroll.content:GetHeight() == 97)
+    assert(a:GetWidth() < 150 and math.abs((select(4, d:GetPoint(1))) - (420 - d:GetWidth())) < 0.001)
+    assert(select(5, d:GetPoint(1)) == -57)
+    local edit = context:CreateEditBox(b, { value = "Keep this draft" })
+    assert(grid:SetLayout({ flexibleWidth = false }))
+    assert(a:GetWidth() == 120 and select(4, a:GetPoint(1)) == 40)
+    grid:SetWidth(90)
+    assert(grid:GetColumnCount() == 1 and a:GetWidth() == 90 and grid:GetContentHeight() == 161)
+    assert(scroll:GetScrollRange() > 0)
+    b:Hide()
+    assert(grid:GetContentHeight() == 104 and select(5, c:GetPoint(1)) == -37)
+    b:Show()
+    assert(edit:GetValue() == "Keep this draft" and select(5, b:GetPoint(1)) == -37)
+    b:SetHeight(65)
+    assert(grid:GetContentHeight() == 176)
+    assert(grid:SetLayout({ itemHeight = 24, flexibleWidth = true, minColumns = 2, maxColumns = 3,
+        alignment = "CENTER" }))
+    assert(grid:GetColumnCount() == 2 and a:GetWidth() == 40 and grid:GetContentHeight() == 55)
+    grid:SetWidth(5)
+    assert(grid:GetColumnCount() == 1 and a:GetWidth() == 5)
+    grid:SetWidth(520)
+    assert(grid:GetColumnCount() == 3 and a:GetWidth() == 150 and select(4, a:GetPoint(1)) == 25)
+    assert(not grid:SetLayout({ maxColumns = 1 }))
+    local before = changes
+    assert(grid:Refresh() and changes == before and not grid:GetScript("OnUpdate"))
+    assert(not grid:AddChild(a) and not grid:AddChild(UIParent) and not grid:AddChild(123))
+    local locked = CreateFrame("Frame", nil, grid)
+    locked.protected = true
+    assert(not grid:AddChild(locked) and #locked.points == 0)
+    reenter = true
+    local oldHook = b:GetScript("OnHide")
+    assert(grid:RemoveChild(b) and b:IsShown() and #b.points == 0)
+    assert(#delayed == 1)
+    b:Hide()
+    delayed[1]()
+    assert(#delayed == 1)
+    reenter = false
+    assert(grid:AddChild(b) and b:GetScript("OnHide") == oldHook)
+    b:Show()
+    assert(select(5, b:GetPoint(1)) == -31 and edit:GetValue() == "Keep this draft")
+    assert(scroll:GetScrollRange() == 0)
+    C_Timer.After = oldAfter
+
+    local page = demoCategory("Layout")
+    local launcher = assert(find(page.children[1].content.children, function(widget)
+        return widget.label and widget.label.text == "Open Responsive Layout"
+    end))
+    click(launcher)
+    local example = assert(find(UIParent.children, function(widget)
+        return widget.title and widget.title:GetText() == "Responsive Layout"
+    end))
+    local point, target, relativePoint, x, y = example.content:GetPoint(2)
+    local padding = context:GetTheme().window.padding
+    assert(example.footer:GetHeight() == 0 and point == "BOTTOMRIGHT" and target == example
+        and relativePoint == "BOTTOMRIGHT" and x == -padding and y == padding,
+        "A footerless window body must not depend on the zero-height footer for its bounds")
+    local withFooter = context:CreateWindow({ footerHeight = 32 })
+    point, target, relativePoint = withFooter.content:GetPoint(2)
+    assert(point == "BOTTOMRIGHT" and target == withFooter.footer and relativePoint == "TOPRIGHT")
+    local demoScroll = assert(find(example.content.children, function(widget) return widget.viewport end))
+    local demoGrid = assert(find(demoScroll.content.children, function(widget) return widget.AddChild end))
+    demoGrid:SetWidth(635)
+    assert(example:IsShown() and example.resizeGrip and demoGrid:GetColumnCount() == 3)
+    assert(demoGrid:GetContentHeight() > 0 and demoScroll.content:GetHeight() == demoGrid:GetContentHeight())
+    local count = #UIParent.children
+    example:Hide()
+    click(launcher)
+    assert(example:IsShown() and #UIParent.children == count)
+    example:Hide()
+end
+
+testResponsiveGrid()
+print("Responsive grid reflow, spacing, retained child state, scroll extent and demo reuse passed.")
 testManagedWindows()
-print("Enhanced window controls, geometry, content retention, layering, and demo reuse regressions passed.")
+testCompactTitleWidths()
+print("Enhanced window controls, compact title sizing, geometry, content retention, layering, and demo reuse passed.")
 testBrokerBars()
 print("Broker bar data, alignment, reuse, movement, late LDB subscriptions and demo regressions passed.")
 testMinimapBackends()
