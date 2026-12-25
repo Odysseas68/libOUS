@@ -1,6 +1,6 @@
 # Third-party and artwork notices
 
-The [MIT license](LICENSE) covers original libOUS material that Odysseas68 has the rights to license. Bundled libraries retain their own terms and notices. This grant excludes client-provided Blizzard assets, externally registered media, and the artwork identified below as pending provenance review.
+The [MIT license](LICENSE) covers original libOUS material that Odysseas68 has the rights to license. Bundled libraries retain their own terms and notices. Client-provided Blizzard assets, externally registered media, and the AI-generated artwork described below are outside the MIT grant.
 
 ## LibStub
 
@@ -16,8 +16,8 @@ The demo embeds source revision r189, registration minor 12000005. The complete 
 
 Users may modify the combined demo for their own use and reverse engineer it to debug those modifications under the applicable license terms. To use a compatible modified library, exit WoW, replace the demo's copy under `Libs/LibSharedMedia-3.0/`, and restart WoW. Disable other providers when testing that exact copy because LibStub selects by registration minor.
 
-## Artwork provenance
+## Artwork
 
-The four Midnight Gold source JPEGs under `Artwork/MidnightGold/Source/` contain AI-generation provenance markers. This includes both emblems, the module icon sheet and the poster. The project records how the supplied images were processed into transparent masters and runtime textures. The generation service, applicable output terms and rights to any generation inputs need confirmation. The MIT grant excludes these source files, their processed and runtime derivatives, and other artwork whose licensing rights have yet to be verified. [Artwork preparation](Tools/PrepareArtwork.py) · [Theme media conventions](Documentation/ThemeDevelopment.md#media-artwork-and-portability)
+The four AI-generated Midnight Gold source images are the two emblems, the module icon sheet, and the poster. These files and their processed masters and runtime derivatives are outside the MIT grant. [Artwork preparation](Tools/PrepareArtwork.py)
 
 The window control glyphs have separate, reproducible geometric source in the repository. Pillow is a development tool. LibDataBroker and LibDBIcon are optional external integrations. Their code, and Blizzard fonts and textures referenced by client resource paths, are outside the bundled library payload. [Window icon generator](Tools/GenerateWindowControlIcons.py)

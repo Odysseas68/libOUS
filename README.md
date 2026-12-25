@@ -37,4 +37,4 @@ The global `$odysseus-ui` skill uses these guides for Odysseus UI and libOUS wor
 
 ## License
 
-Original libOUS material that Odysseas68 has the rights to license is available under the [MIT License](LICENSE). Bundled dependencies retain their original terms. The artwork identified as pending provenance review is outside the MIT grant. [Third-party and artwork notices](THIRD_PARTY_NOTICES.md)
+Original libOUS material that Odysseas68 has the rights to license is available under the [MIT License](LICENSE). Bundled dependencies retain their original terms. AI-generated artwork and its derivatives are outside the MIT grant. [Third-party and artwork notices](THIRD_PARTY_NOTICES.md)
