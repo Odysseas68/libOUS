@@ -16,7 +16,7 @@ The shared manifest loads LibStub, initialization, the theme and media registrie
 
 ### Registration revision policy
 
-The current runtime registers `libOUS-1.0` at revision **6**. The registration revision is LibStub's numeric minor and is independent of the public version `0.0.1`.
+The current runtime registers `libOUS-1.0` at revision **7**. The registration revision is LibStub's numeric minor and is independent of the public version `0.0.1`.
 
 | Revision | Runtime milestone |
 | --- | --- |
@@ -26,6 +26,7 @@ The current runtime registers `libOUS-1.0` at revision **6**. The registration r
 | 4 | Task 12S.1 footerless window content fix. |
 | 5 | Tasks 14A and 14A.1 Slim and Grip scrollbar styles, accepted on Forever (19/19 checks). |
 | 6 | Tasks 14B through 14B.2 temporary window compaction, position capture and demo combat lifecycle, accepted on Forever. |
+| 7 | Tasks 14D.1–14D.3 opt-in window movement and resize diagnostics. |
 
 - Increment the revision for runtime implementation changes, new features, public API changes, bug fixes, and runtime theme or media changes. Documentation, demo-only changes and development tooling require no increment.
 - Consumer synchronization preserves the upstream revision. Each distributed revision identifies one runtime implementation. Never reuse a distributed revision for a different runtime.
@@ -85,6 +86,16 @@ Set `management.temporaryCompaction = true` on a standalone `UI:CreateWindow`. T
 Use `window:GetCompactionOffsets(point)` to calculate placement from a visible target's current position. The demo's **Use current window position** button puts the target's offsets in the X and Y steppers, rounded to hundredths of a UI unit. Consumers choose whether to save the returned offsets.
 
 During combat the demo hides its main window and keeps the separate compaction target available. After combat it restores the target if the demo compacted it automatically, reopens the main window on its previous page, and reopens the control dialog only if it was open before combat. The dialog keeps its session settings. Other consumers choose their own lifecycle.
+
+### Resize diagnostics in the demo
+
+In **Components → Frames → Temporary compaction**, enable **Enable resize diagnostics** in the left-hand dialog before resizing the right-hand **Compaction test window**. **View / copy log** shows a read-only snapshot of the last 192 events. Select and copy the text with the native keyboard shortcuts. Disable tracing to retain the current buffer, or select **Clear log** to discard it. Reloading clears the session. A native call marked `returned` completed without a Lua error. It does not confirm the client's internal sizing state.
+
+The trace identifies the resize grip, title bar, or window background and records the library's separate sizing and moving flags. It samples position and anchors before and after native movement calls and on other recorded events, such as a mouse release. Pure movement between events has no samples. Each native resize attempt resets the width and height baseline for size deltas.
+
+The reported intermittent jump occurred in the demo target. The separate OUS3 `FitWindow` path can write resize bounds and geometry during a drag on display or UI-scale changes. This remains a deferred integration issue, independent of the demo report.
+
+Task 14D.2 passed all eight Forever checks without abnormal behavior, Lua errors, or blocked actions. The intermittent jump remains unresolved. In a mock, movement and resizing could hold separate active flags at the same time. Movement cleanup called the shared `StopMovingOrSizing()` and left the resize flag set until its own cleanup. That finding does not establish that the same event sequence occurred in the client. A consumer can call `window:SetDiagnosticsEnabled(true)` during development and expose `window:GetDiagnosticLog()` through its own command or viewer.
 
 ## Minimal addon
 

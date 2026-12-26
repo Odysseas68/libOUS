@@ -1,7 +1,7 @@
 -- Run from the project root: lua5.1 Tests/RegistrationRevision.lua <extracted revision 1 milestone>
 local milestone = assert(arg[1], "Pass the root of the extracted initial feature milestone")
 local major = "libOUS-1.0"
-local currentRevision = 6
+local currentRevision = 7
 
 local function sandbox()
     local env = setmetatable({ strmatch = string.match }, { __index = _G })

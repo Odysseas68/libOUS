@@ -93,6 +93,14 @@ local function createWindowButton(frame, style, colors, corner, spec, onClick, a
     end
 end
 
+-- Observe native calls while preserving the original exception and cleanup paths.
+local function traceNative(trace, event, method, frame, ...)
+    trace(event .. ".attempt")
+    local ok, issue = pcall(method, frame, ...)
+    trace(event .. (ok and ".returned" or ".error"), issue)
+    if not ok then error(issue, 0) end
+end
+
 local function createResizeGrip(frame, style, colors, path, canResize)
     local grip = CreateFrame("Frame", nil, frame)
     grip:SetSize(style.resizeGripSize, style.resizeGripSize)
@@ -105,6 +113,14 @@ local function createResizeGrip(frame, style, colors, path, canResize)
     icon:SetTexture(path)
 
     local hovered, sizing = false, false
+    -- Private observer used by the demo.
+    local function trace(event, detail)
+        if grip._resizeTrace then pcall(grip._resizeTrace, event, sizing, detail) end
+    end
+    local function native(event, method, ...)
+        if not grip._resizeTrace then return method(frame, ...) end
+        traceNative(trace, event, method, frame, ...)
+    end
     local function refresh()
         local states = style.resizeGripColors
         local color = colors[sizing and states.pressed or hovered and states.hover or states.normal]
@@ -113,55 +129,75 @@ local function createResizeGrip(frame, style, colors, path, canResize)
 
     grip:SetScript("OnEnter", function() hovered = true; refresh() end)
     grip:SetScript("OnLeave", function() hovered = false; refresh() end)
-    local function stop()
+    local function stop(reason)
         if not sizing then return end
+        trace("resize.stop.request", type(reason) == "string" and reason or "window management or hide")
         sizing = false
         grip:UnregisterEvent("PLAYER_REGEN_DISABLED")
-        frame:StopMovingOrSizing()
+        native("native.stop", frame.StopMovingOrSizing)
         refresh()
     end
     grip:SetScript("OnDragStart", function()
+        trace("grip.drag-start")
         if sizing or InCombatLockdown() or frame:IsProtected() or (canResize and not canResize()) then return end
-        frame:StartSizing("BOTTOMRIGHT")
+        native("native.start", frame.StartSizing, "BOTTOMRIGHT")
         sizing = true
         grip:RegisterEvent("PLAYER_REGEN_DISABLED")
         refresh()
+        trace("resize.active")
     end)
-    grip:SetScript("OnDragStop", stop)
-    grip:SetScript("OnEvent", stop)
-    grip:SetScript("OnHide", function() hovered = false; stop(); refresh() end)
+    grip:SetScript("OnDragStop", function() trace("grip.drag-stop"); stop("drag-stop") end)
+    grip:SetScript("OnEvent", function(_, event) stop(event) end)
+    grip:SetScript("OnHide", function() hovered = false; stop("grip hide"); refresh() end)
     refresh()
     return grip, stop
 end
 
 function lib.EnableFrameMovement(frame, header, canMove, onMoved)
-    local moving, events
+    local moving, events, activeHandle
+    local function handleName(handle) return handle == header and "title-bar" or "window-background" end
+    local function trace(event, detail, handle)
+        if frame._moveTrace then pcall(frame._moveTrace, event, moving == true, handle or activeHandle, detail) end
+    end
+    local function native(event, method)
+        if not frame._moveTrace then return method(frame) end
+        traceNative(trace, event, method, frame)
+    end
     local function stop()
         if not moving then return end
+        trace("move.stop.request")
         moving = false
         events:UnregisterEvent("PLAYER_REGEN_DISABLED")
-        frame:StopMovingOrSizing()
+        native("native.move.stop", frame.StopMovingOrSizing)
+        activeHandle = nil
         if onMoved then onMoved() end
     end
 
-    local function start()
+    local function start(handle)
+        trace("move.drag-start", nil, handleName(handle))
         if moving or InCombatLockdown() or frame:IsProtected() or (canMove and not canMove()) then return end
         if not events then
             events = CreateFrame("Frame", nil, frame)
             events:SetScript("OnEvent", stop)
         end
-        frame:StartMoving()
+        activeHandle = handleName(handle)
+        native("native.move.start", frame.StartMoving)
         moving = true
         events:RegisterEvent("PLAYER_REGEN_DISABLED")
+        trace("move.active")
     end
 
+    local function dragStop(handle)
+        trace("move.drag-stop", nil, handleName(handle))
+        stop()
+    end
     frame:SetMovable(true)
     -- Mouse-enabled children own their own clicks. The window receives unused background clicks.
     for _, handle in ipairs({frame, header}) do
         handle:EnableMouse(true)
         handle:RegisterForDrag("LeftButton")
         handle:SetScript("OnDragStart", start)
-        handle:SetScript("OnDragStop", stop)
+        handle:SetScript("OnDragStop", dragStop)
     end
     frame:HookScript("OnHide", stop)
     return stop
@@ -355,6 +391,7 @@ function lib.contextMethods:CreateWindow(options)
         lib.InstallWindowManagement(frame, setup)
     end
     if options.onHide then frame:HookScript("OnHide", options.onHide) end
+    lib.InstallWindowDiagnostics(frame)
 
     return frame
 end

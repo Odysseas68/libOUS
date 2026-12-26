@@ -2,6 +2,7 @@
 
 ## 0.0.1
 
+- Revision 7 adds optional per-window movement and resize diagnostics with a 192-event session buffer. Tasks 14D.1–14D.3 preserve native input behavior. Forever passed all eight Task 14D.2 checks without abnormal behavior, Lua errors, or blocked actions. The intermittent jump remains unresolved. [Window diagnostics](Documentation/API.md#window-diagnostics)
 - Revision 6 adds opt-in temporary compaction for eligible managed windows. Forever accepted manual positioning, automatic position capture, and manual state restoration in Tasks 14B and 14B.1. Task 14B.2 passed all 13 final combat checks with no reported Lua errors or blocked actions. Retail runtime validation of revision 6 is pending. [Compaction API](Documentation/API.md#temporary-window-compaction)
 - Revision 5 adds an optional 10-unit Grip thumb alongside Midnight Gold's default 4-unit Slim thumb. The demo's main scroll panes use Grip with a 32-unit fixed length and 0.20-second wheel easing. Tasks 14A and 14A.1 passed all 19 Forever checks.
 - Closed the revision 4 milestone with 38 accepted features on Forever. The OUS3 consumer integration from Tasks 13A.4 and 13A.5 passed all 17 Forever checks with no reported Lua errors or blocked actions. Retail runtime testing of revision 4 is pending. [Revision 4 acceptance](Documentation/Integration.md#revision-4-acceptance)

@@ -1224,11 +1224,38 @@ local function createManagedWindowExample(owner, temporaryDemo)
     return frame
 end
 
+local function addResizeDiagnostics(panel, target)
+    local body = panel.content
+    local toggle = UI:CreateSwitch(body, { value = false, onValueChanged = function(_, value)
+        target:SetDiagnosticsEnabled(value)
+    end })
+    toggle:SetPoint("TOPLEFT", body, "TOPLEFT", 0, -213)
+    UI:CreateLabel(body, { text = "Enable resize diagnostics", width = 228 })
+        :SetPoint("LEFT", toggle, "RIGHT", 8, 0)
+    local viewer, log
+    local view = UI:CreateButton(body, { text = "View / copy log", width = 145, onClick = function()
+        if not viewer then
+            viewer = UI:CreateDialog(panel, { title = "Resize diagnostic log", width = 600, height = 385,
+                modal = true, actions = {{ text = "Close" }} })
+            log = UI:CreateMultilineEditBox(viewer.content, { readOnly = true, width = 560, height = 264 })
+            log:SetPoint("TOPLEFT")
+        end
+        local report = target:GetDiagnosticLog()
+        log:SetText(report ~= "" and report or "No events recorded.")
+        viewer:Show()
+    end })
+    view:SetPoint("TOPLEFT", body, "TOPLEFT", 0, -248)
+    UI:CreateButton(body, { text = "Clear log", width = 110, onClick = function()
+        target:ClearDiagnosticLog()
+        if log then log:SetText("No events recorded.") end
+    end }):SetPoint("LEFT", view, "RIGHT", 8, 0)
+end
+
 local function createTemporaryCompactionExample(owner)
     local target = createManagedWindowExample(owner, true)
     local dismissedForCombat
     local panel = UI:CreateDialog(owner, {
-        title = "Temporary compaction", width = 370, height = 322, modal = false,
+        title = "Temporary compaction", width = 370, height = 402, modal = false,
         position = { point = "LEFT", relativeTo = UIParent, x = 24 }, actions = {{ text = "Close" }},
         onDismiss = function(_, reason) dismissedForCombat = reason == "combat" end,
     })
@@ -1280,6 +1307,7 @@ local function createTemporaryCompactionExample(owner)
     action:SetPoint("LEFT")
     UI:CreateButton(panel.footer, { text = "Restore", width = 92, onClick = restore })
         :SetPoint("LEFT", action, "RIGHT", 6, 0)
+    addResizeDiagnostics(panel, target)
 
     local restoreAfterCombat
     local function restoreCombatTarget()

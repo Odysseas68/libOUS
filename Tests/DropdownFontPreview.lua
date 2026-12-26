@@ -3836,6 +3836,74 @@ local function testTemporaryCompaction()
     events:Fire("OnEvent", "PLAYER_REGEN_ENABLED")
     assert(panel:IsShown() and framesPage:IsVisible() and not target:IsTemporarilyCompacted())
 
+    local function diagnosticButton(label)
+        return assert(find(panel.content.children, function(child)
+            return child.label and child.label:GetText() == label
+        end))
+    end
+    local toggle = assert(find(panel.content.children, function(child)
+        return child ~= automatic and child.kind == "Button" and child:GetValue() == false
+    end))
+    local grip = target.resizeGrip
+    assert(not toggle:GetValue() and not grip._resizeTrace)
+    toggle:SetValue(true, true)
+    local listener = assert(find(target.children, function(child) return child.events.GLOBAL_MOUSE_UP end))
+    grip:Fire("OnMouseDown", "LeftButton")
+    grip:Fire("OnDragStart")
+    target:SetWidth(target:GetWidth() + 100)
+    listener:Fire("OnEvent", "GLOBAL_MOUSE_UP", "LeftButton")
+    grip:Fire("OnMouseUp", "LeftButton")
+    grip:Fire("OnDragStop")
+    target:SetWidth(target:GetWidth() + 60)
+    local stop = target.StopMovingOrSizing
+    grip:Fire("OnDragStart")
+    target:SetWidth(target:GetWidth() + 100)
+    target.header:Fire("OnMouseDown", "LeftButton")
+    target.header:Fire("OnDragStart")
+    assert(target.moving and target.sizing)
+    target.left = target.left + 60
+    listener:Fire("OnEvent", "GLOBAL_MOUSE_UP", "LeftButton")
+    target.header:Fire("OnMouseUp", "LeftButton")
+    target.header:Fire("OnDragStop")
+    -- The mocked native mover stopped both operations. The resize handler still owns its flag.
+    assert(not target.moving and not target.sizing and grip.events.PLAYER_REGEN_DISABLED)
+    target.StopMovingOrSizing = function() error("mock resize stop failure") end
+    assert(not pcall(grip.Fire, grip, "OnDragStop"))
+    target.StopMovingOrSizing = stop
+    target:StopMovingOrSizing()
+    target:Fire("OnDragStart")
+    target:Fire("OnDragStop")
+    click(diagnosticButton("View / copy log"))
+    local viewer = assert(find(frames, function(child)
+        return child.content and child.title and child.title:GetText() == "Resize diagnostic log"
+    end))
+    local log = assert(find(viewer.content.children, function(child) return child.GetText end))
+    local report = log:GetText()
+    assert(report == target:GetDiagnosticLog())
+    for _, token in ipairs({ "r7", "grip.OnMouseDown", "grip.OnMouseUp", "grip.drag-start", "grip.drag-stop",
+        "native.start.attempt", "native.start.returned", "GLOBAL_MOUSE_UP", "native.stop.returned",
+        "native.stop.error", "mock resize stop failure", "moving=true sizing=true",
+        "move.OnMouseDown", "move.OnMouseUp", "move.drag-start", "move.drag-stop", "handle=title-bar",
+        "native.move.start.attempt", "native.move.start.returned", "native.move.stop.attempt",
+        "native.move.stop.returned", "handle=window-background", "position-delta=+60.0" }) do
+        assert(report:find(token, 1, true), token)
+    end
+    local _, sizeDeltas = report:gsub("delta=%+100%.0", "")
+    assert(sizeDeltas == 2)
+    viewer:Dismiss()
+    for _ = 1, 200 do target:Fire("OnShow") end
+    click(diagnosticButton("View / copy log"))
+    local _, retained = log:GetText():gsub("#%d+ ", "")
+    assert(retained == 192 and not log:GetText():find("trace.enabled", 1, true))
+    viewer:Dismiss()
+    toggle:SetValue(false, true)
+    assert(not grip._resizeTrace and not target._moveTrace and not listener.events.GLOBAL_MOUSE_UP)
+    local retainedReport = target:GetDiagnosticLog()
+    target:Fire("OnShow")
+    assert(retainedReport ~= "" and target:GetDiagnosticLog() == retainedReport)
+    click(diagnosticButton("Clear log"))
+    assert(log:GetText() == "No events recorded." and target:GetDiagnosticLog() == "")
+
     panel:Dismiss()
     combat = true
     events:Fire("OnEvent", "PLAYER_REGEN_DISABLED")
@@ -3911,6 +3979,18 @@ testManagedWindows()
 testCompactTitleWidths()
 testTemporaryCompaction()
 testCaptureCompactionOffsets()
+do
+    local first = context:CreateWindow({ movable = false })
+    local second = context:CreateWindow()
+    assert(not first:SetDiagnosticsEnabled(false) and first:GetDiagnosticLog() == "")
+    first:ClearDiagnosticLog()
+    assert(first:SetDiagnosticsEnabled(true) and not first:SetDiagnosticsEnabled(true))
+    first:Show()
+    assert(first:GetDiagnosticLog():find("window.show", 1, true) and second:GetDiagnosticLog() == "")
+    first:ClearDiagnosticLog()
+    assert(first:GetDiagnosticLog() == "" and first:SetDiagnosticsEnabled(false))
+    first:Hide()
+end
 print("Enhanced windows, temporary compaction, position capture, recovery and demo lifecycle passed.")
 testBrokerBars()
 print("Broker bar data, alignment, reuse, movement, late LDB subscriptions and demo regressions passed.")

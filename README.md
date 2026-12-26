@@ -10,7 +10,7 @@ Use the components, backends, themes, and optional integrations that fit your ad
 
 ## Quick start
 
-Load the library through its standalone TOC or embed `Libs/libOUS/libOUS.xml` before your addon code. The current runtime registers `libOUS-1.0` with LibStub at revision 6. [Registration revision policy](Documentation/Integration.md#registration-revision-policy)
+Load the library through its standalone TOC or embed `Libs/libOUS/libOUS.xml` before your addon code. The current runtime registers `libOUS-1.0` with LibStub at revision 7. [Registration revision policy](Documentation/Integration.md#registration-revision-policy)
 
 ```lua
 local lib = LibStub("libOUS-1.0")

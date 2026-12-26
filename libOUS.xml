@@ -42,6 +42,7 @@
     <Script file="Widgets\Tooltip.lua" />
     <Script file="Widgets\Emblem.lua" />
     <Script file="Framework\WindowManagement.lua" />
+    <Script file="Framework\WindowDiagnostics.lua" />
     <Script file="Framework\Window.lua" />
     <Script file="Framework\Dialog.lua" />
     <Script file="Widgets\ColorPicker.lua" />

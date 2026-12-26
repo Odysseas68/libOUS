@@ -1,6 +1,6 @@
 # libOUS public API
 
-This reference covers libOUS 0.0.1, registered as `libOUS-1.0` with LibStub revision 6. See [Integration](Integration.md) for loading and [Theme development](ThemeDevelopment.md) for supported style fields and the Midnight Gold defaults.
+This reference covers libOUS 0.0.1, registered as `libOUS-1.0` with LibStub revision 7. See [Integration](Integration.md) for loading and [Theme development](ThemeDevelopment.md) for supported style fields and the Midnight Gold defaults.
 
 ## Conventions
 
@@ -84,6 +84,16 @@ Without an explicit width, the compact bar measures the rendered title and adds 
 | `ResetPosition()`, `ResetSize()` | Restore the construction anchor or initial effective dimensions. During maximization, the reset updates the saved normal geometry. During minimization, position reset moves the bar back to the default anchor and size reset updates the saved normal dimensions. |
 
 Operations return `true` on success or `false, reason` for unchanged, combat, protected-frame, or pin strata restrictions. Queries return booleans. Geometry resets leave state flags alone. Minimizing does not call `onHide`. Close, Escape, and native hide keep their normal behavior. Managed windows retain session geometry and state when reopened. These options apply to `CreateWindow`. Modal dialogs keep their existing behavior.
+
+#### Window diagnostics
+
+| Window method | Behavior |
+| --- | --- |
+| `SetDiagnosticsEnabled(enabled)` | Pass `true` to start recording this window or `false` to stop. Returns `true` if the setting changed. Disabling preserves existing entries. |
+| `GetDiagnosticLog()` | Returns the current log as plain text in chronological order, or `""` if empty. |
+| `ClearDiagnosticLog()` | Discards the window's current entries without changing whether recording is enabled. |
+
+Windows start with diagnostics disabled. On first enable, the window allocates a session-only buffer for the latest 192 events. Recording is event-driven and does not change window input, write SavedVariables, or print to chat. A consumer can provide its own command or read-only text viewer. [Resize investigation and demo controls](Integration.md#resize-diagnostics-in-the-demo)
 
 #### Temporary window compaction
 
