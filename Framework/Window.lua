@@ -93,7 +93,7 @@ local function createWindowButton(frame, style, colors, corner, spec, onClick, a
     end
 end
 
--- Observe native calls while preserving the original exception and cleanup paths.
+-- Record native call boundaries and propagate native errors to the interaction handler.
 local function traceNative(trace, event, method, frame, ...)
     trace(event .. ".attempt")
     local ok, issue = pcall(method, frame, ...)
@@ -101,136 +101,314 @@ local function traceNative(trace, event, method, frame, ...)
     if not ok then error(issue, 0) end
 end
 
-local function normalizeResizeAnchor(frame, trace)
-    trace("resize.normalize.before")
+local function snapshotInteractionRectangle(frame)
     local left, top = frame:GetLeft(), frame:GetTop()
     local screenLeft, screenTop = UIParent:GetLeft(), UIParent:GetTop()
     local frameScale, screenScale = frame:GetEffectiveScale(), UIParent:GetEffectiveScale()
-    if not (left and top and screenLeft and screenTop and frameScale > 0 and screenScale > 0) then
-        trace("resize.normalize.rejected", "unresolved screen geometry")
-        return false
-    end
+    if not (left and top and screenLeft and screenTop and frameScale > 0 and screenScale > 0) then return end
     local ratio = frameScale / screenScale
     local width, height = frame:GetSize()
-    local point, relativeTo, relativePoint, x, y = frame:GetPoint(1)
-    frame:ClearAllPoints()
-    frame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", left - screenLeft / ratio, top - screenTop / ratio)
-    local newLeft, newTop = frame:GetLeft(), frame:GetTop()
-    local newWidth, newHeight = frame:GetSize()
-    -- Account for floating-point roundoff when comparing the resolved rectangle.
-    if newLeft and newTop and math.abs(newLeft - left) < 0.01 and math.abs(newTop - top) < 0.01
-        and math.abs(newWidth - width) < 0.01 and math.abs(newHeight - height) < 0.01 then
-        trace("resize.normalize.after", "geometry preserved")
-        return true
-    end
-    trace("resize.normalize.after", "geometry changed; resize skipped")
-    frame:ClearAllPoints()
-    frame:SetPoint(point, relativeTo, relativePoint, x, y)
-    trace("resize.normalize.rollback", "restored original anchor")
-    return false
+    return { left = left, top = top, width = width, height = height, scale = frameScale, ratio = ratio,
+        x = left - screenLeft / ratio, y = top - screenTop / ratio }
 end
 
-local function createResizeGrip(frame, style, colors, path, canResize)
+local function sameGeometry(frame, rect)
+    local left, top = frame:GetLeft(), frame:GetTop()
+    local width, height = frame:GetSize()
+    return left and top and math.abs(left - rect.left) < 0.01 and math.abs(top - rect.top) < 0.01
+        and math.abs(width - rect.width) < 0.01 and math.abs(height - rect.height) < 0.01
+end
+
+local function placeInteractionAnchor(frame, rect)
+    frame:ClearAllPoints()
+    frame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", rect.x, rect.y)
+end
+
+local function matchesNativeAnchor(frame, x, y)
+    -- Screen clamping can mask an invalid native anchor even when the visible rectangle is unchanged.
+    local point, parent, relativePoint, offsetX, offsetY = frame:GetPoint(1)
+    if point == "TOPLEFT" and (not parent or parent == UIParent) and relativePoint == "TOPLEFT" then
+        return math.abs(offsetX - x) < 0.01 and math.abs(offsetY - y) < 0.01
+    end
+    return true
+end
+
+local function clamp(value, lower, upper)
+    return math.max(lower, math.min(upper, value))
+end
+
+local function checkNativeStart(frame, rect, kind, input)
+    local actual = snapshotInteractionRectangle(frame)
+    if not actual then return false, "unresolved native geometry" end
+    local dx, dy = actual.left - rect.left, actual.top - rect.top
+    local dw, dh = actual.width - rect.width, actual.height - rect.height
+    local expectedX, expectedY = 0, 0
+    local matchingAnchor = matchesNativeAnchor(frame, actual.x, actual.y)
+    local accepted, model
+    if kind == "move" then
+        local cursorPixel = 1 / rect.scale
+        if input then
+            expectedX, expectedY = input.dx / rect.scale, input.dy / rect.scale
+            if not frame.IsClampedToScreen or frame:IsClampedToScreen() then
+                local leftInset, rightInset, topInset, bottomInset = 0, 0, 0, 0
+                if frame.GetClampRectInsets then
+                    leftInset, rightInset, topInset, bottomInset = frame:GetClampRectInsets()
+                end
+                local maxX = UIParent:GetWidth() / rect.ratio - rect.width - rightInset
+                local minY = rect.height - UIParent:GetHeight() / rect.ratio - bottomInset
+                expectedX = clamp(rect.x + expectedX, -leftInset, math.max(-leftInset, maxX)) - rect.x
+                expectedY = clamp(rect.y + expectedY, math.min(-topInset, minY), -topInset) - rect.y
+            end
+        end
+        local unchanged = math.abs(dx) < 0.01 and math.abs(dy) < 0.01
+        local catchUp = input and math.abs(dx - expectedX) <= cursorPixel and math.abs(dy - expectedY) <= cursorPixel
+        accepted = matchingAnchor and math.abs(dw) < 0.01 and math.abs(dh) < 0.01 and (unchanged or catchUp)
+        model = unchanged and "stationary" or catchUp and "cursor catch-up" or "unmatched movement"
+    else
+        local unchanged = math.abs(dw) < 0.01 and math.abs(dh) < 0.01
+        local gripSnap = false
+        if input then
+            local cursorPixel = 1 / rect.scale
+            local width = input.x / rect.scale - rect.left
+            local height = rect.top - input.y / rect.scale
+            local gapX, gapY = rect.width - width, rect.height - height
+            -- The resize grab is inset from the corner. Allow a snap only to this actual grip press.
+            if gapX >= input.inset - cursorPixel and gapX <= input.inset + input.size + cursorPixel
+                and gapY >= input.inset - cursorPixel and gapY <= input.inset + input.size + cursorPixel then
+                local minW, minH, maxW, maxH
+                if frame.GetResizeBounds then minW, minH, maxW, maxH = frame:GetResizeBounds() end
+                minW, minH = minW or 0, minH or 0
+                maxW = maxW and maxW > 0 and maxW or math.huge
+                maxH = maxH and maxH > 0 and maxH or math.huge
+                expectedX, expectedY = clamp(width, minW, maxW) - rect.width, clamp(height, minH, maxH) - rect.height
+                gripSnap = math.abs(dw - expectedX) <= 2 * cursorPixel and math.abs(dh - expectedY) <= 2 * cursorPixel
+                    and actual.width >= minW - 0.01 and actual.width <= maxW + 0.01
+                    and actual.height >= minH - 0.01 and actual.height <= maxH + 0.01
+            end
+        end
+        accepted = matchingAnchor and math.abs(dx) < 0.01 and math.abs(dy) < 0.01 and (unchanged or gripSnap)
+        model = unchanged and "stationary" or gripSnap and "grip snap" or "unmatched resize"
+    end
+    return accepted, ("%s expected %s=%+.2f,%+.2f position=%+.2f,%+.2f size=%+.2f,%+.2f anchor=%s"):format(
+        model, kind == "move" and "cursor" or "grip", expectedX, expectedY, dx, dy, dw, dh,
+        matchingAnchor and "matched" or "invalid")
+end
+
+local function canInteract(frame)
+    return not InCombatLockdown() and not frame:IsProtected()
+        and (not frame.IsForbidden or not frame:IsForbidden())
+end
+
+local function createWindowInteraction(frame, stabilize)
+    local events, active
+    local function finish(kind, reason)
+        local operation = active
+        if not operation or operation.kind ~= kind or operation.stopping then return end
+        if operation.starting then
+            operation.interrupted = reason
+            return
+        end
+        operation.stopping = true
+        events:UnregisterEvent("PLAYER_REGEN_DISABLED")
+        events:UnregisterEvent("GLOBAL_MOUSE_UP")
+        operation.trace(kind .. ".stop.request", reason)
+        local ok, issue = pcall(traceNative, operation.trace, operation.prefix .. "stop",
+            frame.StopMovingOrSizing, frame)
+        if operation.recover and ok and canInteract(frame) then
+            local rect = operation.recover
+            local width, height = frame:GetSize()
+            if width ~= rect.width or height ~= rect.height then frame:SetSize(rect.width, rect.height) end
+            placeInteractionAnchor(frame, rect)
+            local restored = sameGeometry(frame, rect) and matchesNativeAnchor(frame, rect.x, rect.y)
+            operation.trace(kind .. ".start.recovery", restored
+                and "verified geometry restored" or "geometry restoration could not be verified")
+        elseif operation.recover then
+            operation.trace(kind .. ".start.recovery", "native stop failed or geometry is restricted")
+        end
+        active = nil
+        if operation.onStop then operation.onStop(operation.accepted) end
+        if not ok then error(issue, 0) end
+    end
+
+    local function start(kind, trace, prefix, method, onStop, input, ...)
+        if active then
+            trace(kind .. ".start.blocked", active.kind .. " already in progress")
+            return false
+        end
+        if not canInteract(frame) then return false end
+        if not events then
+            events = CreateFrame("Frame", nil, frame)
+            events:SetScript("OnEvent", function(_, event, button)
+                if active and (event == "PLAYER_REGEN_DISABLED" or button == "LeftButton") then
+                    finish(active.kind, event)
+                end
+            end)
+        end
+        local operation = { kind = kind, trace = trace, prefix = prefix, onStop = onStop, starting = true }
+        active = operation
+        local standalone = stabilize and frame:GetParent() == UIParent and frame:GetNumPoints() == 1
+        local rect = standalone and snapshotInteractionRectangle(frame)
+        local function initialize(...)
+            if standalone then
+                if not rect then
+                    trace(kind .. ".normalize.rejected", "unresolved screen geometry")
+                    return false
+                end
+                traceNative(trace, prefix .. "prepare.stop", frame.StopMovingOrSizing, frame)
+                if operation.interrupted or not canInteract(frame) then return false end
+                trace(kind .. ".normalize.before")
+                local point, relativeTo, relativePoint, x, y = frame:GetPoint(1)
+                placeInteractionAnchor(frame, rect)
+                if not sameGeometry(frame, rect) then
+                    trace(kind .. ".normalize.after", "geometry changed; start skipped")
+                    frame:ClearAllPoints()
+                    frame:SetPoint(point, relativeTo, relativePoint, x, y)
+                    trace(kind .. ".normalize.rollback", "restored original anchor")
+                    return false
+                end
+                trace(kind .. ".normalize.after", "geometry preserved")
+            end
+            if operation.interrupted or not canInteract(frame) then return false end
+            operation.nativeAttempted = true
+            traceNative(trace, prefix .. "start", method, frame, ...)
+            if operation.interrupted then return false end
+            if rect then
+                local valid, detail = checkNativeStart(frame, rect, kind, input)
+                trace(kind .. (valid and ".start.accepted" or ".start.rejected"), detail)
+                if not valid then
+                    operation.recover = rect
+                    return false
+                end
+            end
+            return true
+        end
+        local ok, accepted = pcall(initialize, ...)
+        operation.starting = false
+        if not ok or not accepted then
+            if operation.nativeAttempted then
+                if not ok and not operation.interrupted then operation.recover = rect end
+                finish(kind, operation.interrupted or "initialization failed")
+            else
+                active = nil
+                if onStop then onStop(false) end
+            end
+            if not ok then error(accepted, 0) end
+            return false
+        end
+        operation.accepted = true
+        events:RegisterEvent("PLAYER_REGEN_DISABLED")
+        events:RegisterEvent("GLOBAL_MOUSE_UP")
+        return true
+    end
+    return start, finish
+end
+
+local function createResizeGrip(frame, style, colors, path, canResize, beginInteraction, endInteraction)
     local grip = CreateFrame("Frame", nil, frame)
     grip:SetSize(style.resizeGripSize, style.resizeGripSize)
     grip:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -style.resizeGripInset, style.resizeGripInset)
     grip:EnableMouse(true)
-    grip:RegisterForDrag("LeftButton")
 
     local icon = grip:CreateTexture(nil, "ARTWORK")
     icon:SetAllPoints()
     icon:SetTexture(path)
 
     local hovered, sizing = false, false
-    -- Private observer used by the demo.
     local function trace(event, detail)
         if grip._resizeTrace then pcall(grip._resizeTrace, event, sizing, detail) end
-    end
-    local function native(event, method, ...)
-        if not grip._resizeTrace then return method(frame, ...) end
-        traceNative(trace, event, method, frame, ...)
     end
     local function refresh()
         local states = style.resizeGripColors
         local color = colors[sizing and states.pressed or hovered and states.hover or states.normal]
         icon:SetVertexColor(color.r, color.g, color.b, color.a or 1)
     end
+    local function released()
+        local wasSizing = sizing
+        sizing = false
+        refresh()
+        if wasSizing then trace("resize.inactive") end
+    end
+    local function stop(reason)
+        endInteraction("resize", type(reason) == "string" and reason or "window management or hide")
+    end
 
     grip:SetScript("OnEnter", function() hovered = true; refresh() end)
     grip:SetScript("OnLeave", function() hovered = false; refresh() end)
-    local function stop(reason)
-        if not sizing then return end
-        trace("resize.stop.request", type(reason) == "string" and reason or "window management or hide")
-        sizing = false
-        grip:UnregisterEvent("PLAYER_REGEN_DISABLED")
-        native("native.stop", frame.StopMovingOrSizing)
-        refresh()
-    end
-    grip:SetScript("OnDragStart", function()
-        trace("grip.drag-start")
-        if sizing or InCombatLockdown() or (frame.IsForbidden and frame:IsForbidden()) or frame:IsProtected()
-            or (canResize and not canResize()) then return end
-        if frame:GetParent() == UIParent and frame:GetNumPoints() == 1 then
-            if not normalizeResizeAnchor(frame, trace) then return end
+    grip:SetScript("OnMouseDown", function(_, button)
+        if button ~= "LeftButton" or (canResize and not canResize()) then return end
+        local x, y = GetCursorPosition()
+        local press = { x = x, y = y, inset = style.resizeGripInset, size = style.resizeGripSize }
+        trace("resize.mouse-start", button)
+        if beginInteraction("resize", trace, "native.", frame.StartSizing, released, press, "BOTTOMRIGHT") then
+            sizing = true
+            refresh()
+            trace("resize.active")
         end
-        native("native.start", frame.StartSizing, "BOTTOMRIGHT")
-        sizing = true
-        grip:RegisterEvent("PLAYER_REGEN_DISABLED")
-        refresh()
-        trace("resize.active")
     end)
-    grip:SetScript("OnDragStop", function() trace("grip.drag-stop"); stop("drag-stop") end)
-    grip:SetScript("OnEvent", function(_, event) stop(event) end)
+    grip:SetScript("OnMouseUp", function(_, button) if button == "LeftButton" then stop("mouse-up") end end)
     grip:SetScript("OnHide", function() hovered = false; stop("grip hide"); refresh() end)
     refresh()
     return grip, stop
 end
 
-function lib.EnableFrameMovement(frame, header, canMove, onMoved)
-    local moving, events, activeHandle
-    local function handleName(handle) return handle == header and "title-bar" or "window-background" end
+function lib.EnableFrameMovement(frame, header, canMove, onMoved, beginInteraction, endInteraction)
+    if not beginInteraction then beginInteraction, endInteraction = createWindowInteraction(frame, false) end
+    local moving, activeHandle, pressedHandle, pressX, pressY
+    local emblem = header and frame.emblemWidget
+    local function handleName(handle)
+        if handle == header then return "title-bar" end
+        if handle == emblem then return "emblem" end
+        return "window-background"
+    end
     local function trace(event, detail, handle)
         if frame._moveTrace then pcall(frame._moveTrace, event, moving == true, handle or activeHandle, detail) end
     end
-    local function native(event, method)
-        if not frame._moveTrace then return method(frame) end
-        traceNative(trace, event, method, frame)
-    end
-    local function stop()
-        if not moving then return end
-        trace("move.stop.request")
+    local function released(accepted)
         moving = false
-        events:UnregisterEvent("PLAYER_REGEN_DISABLED")
-        native("native.move.stop", frame.StopMovingOrSizing)
+        trace("move.inactive")
         activeHandle = nil
-        if onMoved then onMoved() end
+        if accepted and onMoved then onMoved() end
     end
-
+    local function stop(reason)
+        pressedHandle = nil
+        endInteraction("move", type(reason) == "string" and reason or "window management or hide")
+    end
     local function start(handle)
-        trace("move.drag-start", nil, handleName(handle))
-        if moving or InCombatLockdown() or frame:IsProtected() or (canMove and not canMove()) then return end
-        if not events then
-            events = CreateFrame("Frame", nil, frame)
-            events:SetScript("OnEvent", stop)
+        local name = handleName(handle)
+        local input
+        if pressedHandle == handle then
+            local x, y = GetCursorPosition()
+            input = { dx = x - pressX, dy = y - pressY }
         end
-        activeHandle = handleName(handle)
-        native("native.move.start", frame.StartMoving)
-        moving = true
-        events:RegisterEvent("PLAYER_REGEN_DISABLED")
-        trace("move.active")
+        pressedHandle = nil
+        trace("move.drag-start", nil, name)
+        if activeHandle or (canMove and not canMove()) then return end
+        activeHandle = name
+        if beginInteraction("move", trace, "native.move.", frame.StartMoving, released, input) then
+            moving = true
+            trace("move.active")
+        else
+            activeHandle = nil
+        end
     end
 
-    local function dragStop(handle)
-        trace("move.drag-stop", nil, handleName(handle))
-        stop()
-    end
     frame:SetMovable(true)
     -- Mouse-enabled children own their own clicks. The window receives unused background clicks.
-    for _, handle in ipairs({frame, header}) do
-        handle:EnableMouse(true)
+    local function dragStop(handle)
+        trace("move.drag-stop", nil, handleName(handle))
+        stop("drag-stop")
+    end
+    for _, handle in ipairs({frame, header, emblem}) do
+        if handle == emblem then handle:SetMouseClickEnabled(true) else handle:EnableMouse(true) end
+        handle:HookScript("OnMouseDown", function(source, button)
+            if button ~= "LeftButton" then return end
+            pressedHandle = source
+            pressX, pressY = GetCursorPosition()
+        end)
         handle:RegisterForDrag("LeftButton")
         handle:SetScript("OnDragStart", start)
         handle:SetScript("OnDragStop", dragStop)
+        handle:HookScript("OnMouseUp", function(_, button) if button == "LeftButton" then stop("mouse-up") end end)
     end
     frame:HookScript("OnHide", stop)
     return stop
@@ -389,24 +567,21 @@ function lib.contextMethods:CreateWindow(options)
     title:SetPoint("LEFT", icon or header, icon and "RIGHT" or "LEFT", icon and style.titleGap or 0, 0)
     title:SetPoint("RIGHT", leftmost or header, leftmost and "LEFT" or "RIGHT", -style.titleGap, 0)
 
+    local beginInteraction, endInteraction = createWindowInteraction(frame, true)
     if options.movable ~= false then
         local stop = lib.EnableFrameMovement(frame, header, setup and function()
             return not setup.canMove or setup.canMove()
         end, setup and function()
             if setup.moved then setup.moved() end
-        end)
+        end, beginInteraction, endInteraction)
         if setup then setup.stopMoving = stop end
-        if frame.emblemWidget then
-            -- The emblem owns its hover area and leaves dragging to the surrounding header.
-            frame.emblemWidget:SetMouseClickEnabled(true)
-        end
     end
     if gripPath then
         frame:SetResizable(true)
         frame:SetResizeBounds(minWidth, minHeight, options.maxWidth, options.maxHeight)
         local grip, stop = createResizeGrip(frame, style, colors, gripPath, setup and function()
             return not setup.canResize or setup.canResize()
-        end)
+        end, beginInteraction, endInteraction)
         frame.resizeGrip = grip
         frame:HookScript("OnHide", stop)
         if setup then setup.stopSizing = stop end

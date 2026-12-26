@@ -64,7 +64,7 @@ local function createTrace(target)
     end
     local function trace(event, active, detail)
         sizing = active
-        if event == "grip.drag-start" then gesture = true end
+        if event == "resize.mouse-start" then gesture = true end
         if event == "native.start.attempt" then
             lastWidth, lastHeight = target:GetSize()
             lastSample = GetTime()
@@ -89,6 +89,7 @@ local function createTrace(target)
     if target:GetScript("OnDragStart") then
         watchInput(target.header, "title-bar", "move")
         watchInput(target, "window-background", "move")
+        if target.emblemWidget then watchInput(target.emblemWidget, "emblem", "move") end
     end
     target:HookScript("OnSizeChanged", function(_, w, h)
         if not enabled or not coordinate(w) or not coordinate(h) then return end

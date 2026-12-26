@@ -1,7 +1,7 @@
--- Run from the project root: lua5.1 Tests/RegistrationRevision.lua <revision 1 root> [revision 7 root]
+-- Run from the project root: lua5.1 Tests/RegistrationRevision.lua <revision 1 root> [revision 8 root]
 local milestone = assert(arg[1], "Pass the root of the extracted initial feature milestone")
 local major = "libOUS-1.0"
-local currentRevision = 8
+local currentRevision = 9
 
 local function sandbox()
     local env = setmetatable({ strmatch = string.match }, { __index = _G })
@@ -62,16 +62,16 @@ checkActive(env, latest, currentRevision, standalone, context)
 assert(context:GetTheme() == theme and context.CreateResponsiveGrid == createGrid)
 
 if arg[2] then
-    assert(loadRuntime(env, arg[2], "Revision7Host") == nil)
+    assert(loadRuntime(env, arg[2], "Revision8Host") == nil)
     checkActive(env, latest, currentRevision, standalone, context)
 
     env = sandbox()
-    local revision7 = assert(loadRuntime(env, arg[2], "libOUS"))
-    local existingContext = revision7:CreateContext("existing")
-    checkActive(env, revision7, 7, standalone, existingContext)
-    assert(loadRuntime(env, ".", "ExampleHost") == revision7)
-    checkActive(env, revision7, currentRevision, embedded, existingContext)
-    print("Revision 7 and 8 load order passed in both directions.")
+    local previous = assert(loadRuntime(env, arg[2], "libOUS"))
+    local existingContext = previous:CreateContext("existing")
+    checkActive(env, previous, 8, standalone, existingContext)
+    assert(loadRuntime(env, ".", "ExampleHost") == previous)
+    checkActive(env, previous, currentRevision, embedded, existingContext)
+    print("Revision 8 and 9 load order passed in both directions.")
 end
 
 print("LibStub upgrades, older and equal revision rejection, media roots, context and theme retention passed.")

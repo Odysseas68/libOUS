@@ -2,6 +2,7 @@
 
 ## 0.0.1
 
+- Revision 9 coordinates native movement and resizing per window, accepts cursor catch-up and bounded grip snaps, and recovers the verified rectangle after corrupt starts. Forever passed all 26 checks without reported jumps, freezes, Lua errors, blocked actions or manual recovery. Retail runtime acceptance is pending. [Revision 9 acceptance](Documentation/Integration.md#revision-9-native-window-interaction-acceptance)
 - Revision 8 normalizes eligible standalone window anchors before native resize start. Task 14F.3 passed all 23 Forever checks with no reported unexpected jumps, Lua errors or blocked actions. The separate movement-start issue remains open. Retail runtime acceptance is pending. [Revision 8 resize acceptance](Documentation/Integration.md#revision-8-resize-acceptance)
 - Revision 7 adds optional per-window movement and resize diagnostics with a 192-event session buffer. Tasks 14D.1–14D.3 preserve native input behavior. Forever passed all eight Task 14D.2 checks without abnormal behavior, Lua errors, or blocked actions. [Window diagnostics](Documentation/API.md#window-diagnostics)
 - Revision 6 adds opt-in temporary compaction for eligible managed windows. Forever accepted manual positioning, automatic position capture, and manual state restoration in Tasks 14B and 14B.1. Task 14B.2 passed all 13 final combat checks with no reported Lua errors or blocked actions. Retail runtime validation of revision 6 is pending. [Compaction API](Documentation/API.md#temporary-window-compaction)

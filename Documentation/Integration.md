@@ -16,7 +16,7 @@ The shared manifest loads LibStub, initialization, the theme and media registrie
 
 ### Registration revision policy
 
-The current runtime registers `libOUS-1.0` at revision **8**. The registration revision is LibStub's numeric minor and is independent of the public version `0.0.1`.
+The current runtime registers `libOUS-1.0` at revision **9**. The registration revision is LibStub's numeric minor and is independent of the public version `0.0.1`.
 
 | Revision | Runtime milestone |
 | --- | --- |
@@ -28,6 +28,7 @@ The current runtime registers `libOUS-1.0` at revision **8**. The registration r
 | 6 | Tasks 14B through 14B.2 temporary window compaction, position capture and demo combat lifecycle, accepted on Forever. |
 | 7 | Tasks 14D.1–14D.3 opt-in window movement and resize diagnostics. |
 | 8 | Tasks 14F.1–14F.3 resize-start anchor normalization and diagnostic anchor identity. Forever accepted (23/23 checks). |
+| 9 | Tasks 14G–14G.1 native interaction initialization, geometry recovery and cursor-aware validation. Forever accepted (26/26 checks). |
 
 - Increment the revision for runtime implementation changes, new features, public API changes, bug fixes, and runtime theme or media changes. Documentation, demo-only changes and development tooling require no increment.
 - Consumer synchronization preserves the upstream revision. Each distributed revision identifies one runtime implementation. Never reuse a distributed revision for a different runtime.
@@ -105,6 +106,14 @@ The Forever investigation captured intermittent size changes during native sizin
 Task 14F.3 passed **23/23** operator checks on Forever. Resizing passed **8/8**, movement **5/5**, window management **6/6**, and regressions **4/4**. The operator reported no unexpected jumps, Lua errors or blocked actions. In the retained revision 8 trace, all nine resize attempts preserved their recorded geometry through normalization and native sizing start. Each had a drag-stop, a successful native stop and a global left-button release.
 
 The previously observed movement-start issue remains open. The final trace recorded one position change inside native movement start without a size change. The operator observed no unexpected movement jump in the acceptance run, and the resize correction leaves the movement path unchanged. Retail runtime acceptance of revision 8 is pending.
+
+#### Revision 9 native window interaction acceptance
+
+After the revision 8 acceptance run, further Forever testing reproduced native movement and resize-start jumps. Revision 9 coordinates movement and sizing per window, validates native starts against the input and screen geometry, and restores the verified rectangle when a start fails. Movement accepts legitimate cursor catch-up, and mouse-down resizing accepts bounded grip snaps. The title, emblem, unused header and background remain available for movement.
+
+Task 14G.1 passed **26/26** operator checks on Forever. No jumps, freezes, Lua errors, blocked actions or manual recovery were reported. The retained stress trace shows five completed moves and five completed resizes, including background cursor catch-up, screen-edge clamping, minimum-width enforcement and normal release cleanup. It contains no rejected gestures or abnormal starts.
+
+The underlying native fault remains unidentified. Earlier testing showed movement resume while minimized, before Restore. That sequence did not isolate the recovery mechanism. The library leaves the minimize lifecycle unchanged. Retail runtime acceptance of revision 9 is pending.
 
 ## Minimal addon
 

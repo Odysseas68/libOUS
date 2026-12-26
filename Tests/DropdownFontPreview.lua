@@ -137,7 +137,14 @@ function Widget:IsProtected() return self.protected == true end
 function Widget:IsForbidden() return self.forbidden == true end
 function Widget:CanChangeProtectedState() return not self.restricted and not self.protected end
 function Widget:SetDontSavePosition(value) self.dontSavePosition = value end
-function Widget:GetTop() return self.top or 460 end
+function Widget:GetTop()
+    local point = self.points[1]
+    if self.parent == UIParent and point and point[1] == "TOPLEFT"
+        and point[2] == UIParent and point[3] == "TOPLEFT" then
+        return UIParent:GetTop() * UIParent:GetEffectiveScale() / self:GetEffectiveScale() + point[5]
+    end
+    return self.top or 460
+end
 function Widget:GetBottom() return self.bottom or 430 end
 function Widget:GetCenter() return self.centerX, self.centerY end
 function Widget:GetEffectiveScale()
@@ -145,7 +152,14 @@ function Widget:GetEffectiveScale()
 end
 function Widget:SetScale(scale) self.localScale = scale end
 function Widget:GetScale() return self.localScale or 1 end
-function Widget:GetLeft() return self.left end
+function Widget:GetLeft()
+    local point = self.points[1]
+    if self.parent == UIParent and point and point[1] == "TOPLEFT"
+        and point[2] == UIParent and point[3] == "TOPLEFT" then
+        return UIParent:GetLeft() * UIParent:GetEffectiveScale() / self:GetEffectiveScale() + point[4]
+    end
+    return self.left or 0
+end
 function Widget:GetRight() return self.right end
 function Widget:IsMouseOver() return self.mouseOver == true end
 function Widget:SetFrameStrata(strata) self.strata = strata end
@@ -1683,7 +1697,8 @@ local function testDefaultMovement()
     assert(window.clamped and window.dontSavePosition)
     assert(#window.dragButtons == 1 and window.dragButtons[1] == "LeftButton")
     assert(window:GetScript("OnDragStart") == window.header:GetScript("OnDragStart"))
-    assert(window.emblemWidget.mouseClickEnabled and not window.emblemWidget:GetScript("OnDragStart"))
+    assert(window.emblemWidget.mouseClickEnabled and window.emblemWidget:GetScript("OnDragStart"))
+    assert(not window.title:GetScript("OnDragStart"))
     assert(not window.closeButton:GetScript("OnDragStart"))
     local interactive = context:CreateEditBox(window.content, { value = "Unchanged" })
     assert(not interactive.input:GetScript("OnDragStart") and not interactive.input.dragButtons)
@@ -3259,14 +3274,14 @@ local function testManagedWindows()
     assert(window:Minimize(true) and not menu:IsOpen() and notifications[2] == "minimized=true")
     window.header:Fire("OnDragStart")
     assert(window.moving)
-    window.left, window.top = 240, 570
+    window:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 240, 570 - UIParent:GetTop())
     window.header:Fire("OnDragStop")
     assert(window:Restore())
     anchor, _, _, x, y = window:GetPoint(1)
     assert(anchor == "TOPLEFT" and x == 240 and y == 570 - UIParent:GetTop())
     assert(window:ResetPosition() and select(4, window:GetPoint(1)) == 25)
     window:SetSize(610, 415)
-    window.resizeGrip:Fire("OnDragStart")
+    window.resizeGrip:Fire("OnMouseDown", "LeftButton")
     assert(window.sizing == "BOTTOMRIGHT")
     click(controls.lock)
     assert(lockIcon.texture == context:ResolveMedia("windowControlLock"))
@@ -3283,7 +3298,7 @@ local function testManagedWindows()
     assert(not window.moving and window:IsMaximized() and not window.resizeGrip:IsShown())
     assert(window:GetWidth() == 850 and window:GetHeight() == 620)
     window.header:Fire("OnDragStart")
-    window.resizeGrip:Fire("OnDragStart")
+    window.resizeGrip:Fire("OnMouseDown", "LeftButton")
     assert(not window.moving and not window.sizing)
     local events = assert(find(window.children, function(child) return child.events.DISPLAY_SIZE_CHANGED end))
     UIParent:SetSize(800, 500)
@@ -3850,26 +3865,31 @@ local function testTemporaryCompaction()
     toggle:SetValue(true, true)
     local listener = assert(find(target.children, function(child) return child.events.GLOBAL_MOUSE_UP end))
     grip:Fire("OnMouseDown", "LeftButton")
-    grip:Fire("OnDragStart")
+    grip:Fire("OnMouseDown", "LeftButton")
     target:SetWidth(target:GetWidth() + 100)
     listener:Fire("OnEvent", "GLOBAL_MOUSE_UP", "LeftButton")
     grip:Fire("OnMouseUp", "LeftButton")
-    grip:Fire("OnDragStop")
+    grip:Fire("OnMouseUp", "LeftButton")
     target:SetWidth(target:GetWidth() + 60)
     local stop = target.StopMovingOrSizing
-    grip:Fire("OnDragStart")
+    grip:Fire("OnMouseDown", "LeftButton")
     target:SetWidth(target:GetWidth() + 100)
     target.header:Fire("OnMouseDown", "LeftButton")
     target.header:Fire("OnDragStart")
-    assert(target.moving and target.sizing)
-    target.left = target.left + 60
-    listener:Fire("OnEvent", "GLOBAL_MOUSE_UP", "LeftButton")
+    assert(not target.moving and target.sizing)
     target.header:Fire("OnMouseUp", "LeftButton")
+    local release = assert(find(target.children, function(child)
+        return child ~= listener and child.events.GLOBAL_MOUSE_UP
+    end))
     target.header:Fire("OnDragStop")
-    -- The mocked native mover stopped both operations. The resize handler still owns its flag.
-    assert(not target.moving and not target.sizing and grip.events.PLAYER_REGEN_DISABLED)
+    assert(target.sizing)
+    release:Fire("OnEvent", "GLOBAL_MOUSE_UP", "RightButton")
+    assert(target.sizing)
+    release:Fire("OnEvent", "GLOBAL_MOUSE_UP", "LeftButton")
+    assert(not target.sizing and not release.events.GLOBAL_MOUSE_UP)
+    grip:Fire("OnMouseDown", "LeftButton")
     target.StopMovingOrSizing = function() error("mock resize stop failure") end
-    assert(not pcall(grip.Fire, grip, "OnDragStop"))
+    assert(not pcall(grip.Fire, grip, "OnMouseUp", "LeftButton"))
     target.StopMovingOrSizing = stop
     target:StopMovingOrSizing()
     target:Fire("OnDragStart")
@@ -3881,13 +3901,13 @@ local function testTemporaryCompaction()
     local log = assert(find(viewer.content.children, function(child) return child.GetText end))
     local report = log:GetText()
     assert(report == target:GetDiagnosticLog())
-    for _, token in ipairs({ "r8", "resize.normalize.before", "grip.OnMouseDown", "grip.OnMouseUp",
-        "grip.drag-start", "grip.drag-stop",
+    for _, token in ipairs({ "r9", "resize.normalize.before", "grip.OnMouseDown", "grip.OnMouseUp",
+        "resize.mouse-start", "resize.stop.request",
         "native.start.attempt", "native.start.returned", "GLOBAL_MOUSE_UP", "native.stop.returned",
-        "native.stop.error", "mock resize stop failure", "moving=true sizing=true",
+        "native.stop.error", "mock resize stop failure",
         "move.OnMouseDown", "move.OnMouseUp", "move.drag-start", "move.drag-stop", "handle=title-bar",
         "native.move.start.attempt", "native.move.start.returned", "native.move.stop.attempt",
-        "native.move.stop.returned", "handle=window-background", "position-delta=+60.0" }) do
+        "native.move.stop.returned", "handle=window-background" }) do
         assert(report:find(token, 1, true), token)
     end
     local _, sizeDeltas = report:gsub("delta=%+100%.0", "")
@@ -3939,6 +3959,8 @@ local function testCaptureCompactionOffsets()
     window:Show()
     window.title:SetWordWrap(true)
     window.title.GetUnboundedStringWidth = function(title) return title:CanWordWrap() and 630 or 340 end
+    window.GetLeft = function(self) return self.left or 0 end
+    window.GetTop = function(self) return self.top or 460 end
     assert(select(2, window:GetCompactionOffsets("INVALID")) == "placement")
     local screenLeft, screenTop, screenScale = UIParent.left, UIParent.top, UIParent:GetScale()
     UIParent.left, UIParent.top = 15, 735
@@ -4031,9 +4053,9 @@ do
     window.header:Fire("OnDragStop")
     place("CENTER", relativeFrame) -- The native movement stop can leave a CENTER anchor.
     window:SetScale(0.8)
-    grip:Fire("OnDragStart")
+    grip:Fire("OnMouseDown", "LeftButton")
     assert(window.sizing == "BOTTOMRIGHT" and math.abs(window:GetEffectiveScale() - 0.64) < 0.0001)
-    grip:Fire("OnDragStop")
+    grip:Fire("OnMouseUp", "LeftButton")
     local trace = window:GetDiagnosticLog()
     local before = assert(trace:find("resize.normalize.before", 1, true))
     local after = assert(trace:find("resize.normalize.after geometry preserved", before, true))
@@ -4045,14 +4067,14 @@ do
     window:SetDiagnosticsEnabled(false)
     window:SetScale(1.25)
     place("BOTTOMRIGHT", UIParent)
-    grip:Fire("OnDragStart")
-    grip:Fire("OnDragStop")
+    grip:Fire("OnMouseDown", "LeftButton")
+    grip:Fire("OnMouseUp", "LeftButton")
     assert(startCount == 2 and not firstBoundsWrite)
 
     window:SetDiagnosticsEnabled(true)
     place("RIGHT")
     perturb = true
-    grip:Fire("OnDragStart")
+    grip:Fire("OnMouseDown", "LeftButton")
     local point, relativeTo, relativePoint, offsetX, offsetY = window:GetPoint(1)
     assert(startCount == 2 and not window.sizing and point == "RIGHT" and relativeTo == nil
         and relativePoint == "RIGHT" and offsetX == -191.25 and offsetY == 39.58)
@@ -4060,13 +4082,13 @@ do
     perturb = false
     window.StartSizing = Widget.StartSizing
     window.protected = true
-    grip:Fire("OnDragStart")
+    grip:Fire("OnMouseDown", "LeftButton")
     assert(not window.sizing and window:GetPoint(1) == "RIGHT")
     window.protected = false
     window:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 5, -5)
-    grip:Fire("OnDragStart")
+    grip:Fire("OnMouseDown", "LeftButton")
     assert(window.sizing == "BOTTOMRIGHT" and window:GetNumPoints() == 2)
-    grip:Fire("OnDragStop")
+    grip:Fire("OnMouseUp", "LeftButton")
     window:Hide()
     Widget.SetResizeBounds = setResizeBounds
     UIParent.left, UIParent.top, UIParent.scale = oldLeft, oldTop, oldScale
@@ -4085,7 +4107,179 @@ do
     assert(first:GetDiagnosticLog() == "" and first:SetDiagnosticsEnabled(false))
     first:Hide()
 end
-print("Enhanced windows, temporary compaction, position capture, recovery and demo lifecycle passed.")
+do
+    local options = { resizable = true, width = 620, height = 420, minWidth = 490, maxWidth = 1220 }
+    local first = addon.libOUS:CreateContext("native-start-one"):CreateWindow(options)
+    local second = addon.libOUS:CreateContext("native-start-two"):CreateWindow(options)
+    first:Show()
+    second:Show()
+    first:SetDiagnosticsEnabled(true)
+    local calls = {}
+    first.StopMovingOrSizing = function(self)
+        calls[#calls + 1] = "stop"
+        Widget.StopMovingOrSizing(self)
+    end
+    first.StartSizing = function(self, point)
+        calls[#calls + 1] = "size"
+        self.header:Fire("OnDragStart")
+        assert(not self.moving)
+        Widget.StartSizing(self, point)
+        self:SetSize(1220, 900)
+    end
+    first.resizeGrip:Fire("OnMouseDown", "RightButton")
+    assert(#calls == 0)
+    first.resizeGrip:Fire("OnMouseDown", "LeftButton")
+    assert(table.concat(calls, ",") == "stop,size,stop" and not first.sizing)
+    assert(first:GetWidth() == 620 and first:GetHeight() == 420)
+    assert(first:GetDiagnosticLog():find("resize.start.recovery verified geometry restored", 1, true))
+    first.StartSizing = Widget.StartSizing
+    first.resizeGrip:Fire("OnMouseDown", "LeftButton")
+    second.header:Fire("OnDragStart")
+    second.resizeGrip:Fire("OnMouseDown", "LeftButton")
+    assert(first.sizing == "BOTTOMRIGHT" and second.moving and not second.sizing)
+    local release = assert(find(first.children, function(child)
+        return child.events.GLOBAL_MOUSE_UP and not child.events.PLAYER_REGEN_ENABLED
+    end))
+    release:Fire("OnEvent", "GLOBAL_MOUSE_UP", "LeftButton")
+    local stops = #calls
+    first.resizeGrip:Fire("OnMouseUp", "LeftButton")
+    assert(not first.sizing and second.moving and #calls == stops)
+    second:Hide()
+    assert(not second.moving)
+
+    -- Simulate native anchor corruption masked by the screen clamp.
+    first:ClearAllPoints()
+    first:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 0, 0)
+    first.GetLeft = function() return UIParent:GetLeft() end
+    first.GetTop = function() return UIParent:GetTop() end
+    first.StartMoving = function(self)
+        Widget.StartMoving(self)
+        self:ClearAllPoints()
+        self:SetPoint("TOPLEFT", nil, "TOPLEFT", -1000, 800)
+    end
+    first.header:Fire("OnDragStart")
+    local point, parent, relative, xOffset, yOffset = first:GetPoint(1)
+    assert(not first.moving and point == "TOPLEFT" and parent == UIParent and relative == "TOPLEFT"
+        and xOffset == 0 and yOffset == 0)
+    assert(first:GetDiagnosticLog():find("move.start.recovery verified geometry restored", 1, true))
+    first.StartMoving = Widget.StartMoving
+    first.header:Fire("OnDragStart")
+    assert(first.moving)
+    first:Hide()
+    assert(not first.moving)
+    first:Show()
+    first.resizeGrip:Fire("OnMouseDown", "LeftButton")
+    assert(first.sizing == "BOTTOMRIGHT")
+    combat = true
+    release:Fire("OnEvent", "PLAYER_REGEN_DISABLED")
+    first.resizeGrip:Fire("OnMouseDown", "LeftButton")
+    assert(not first.sizing and not release.events.GLOBAL_MOUSE_UP)
+    combat = false
+    first.StartSizing = function(self, point)
+        Widget.StartSizing(self, point)
+        self:Hide()
+    end
+    first.resizeGrip:Fire("OnMouseDown", "LeftButton")
+    assert(not first.sizing and not release.events.GLOBAL_MOUSE_UP)
+end
+print("Enhanced windows, native interaction recovery, temporary compaction and demo lifecycle passed.")
+do
+    local oldCursorX, oldCursorY = cursorX, cursorY
+    local ui = addon.libOUS:CreateContext("native-cursor-validation")
+    local window = ui:CreateWindow({
+        width = 820.83, height = 534.17, resizable = true,
+        minWidth = 490, minHeight = 260, maxWidth = 1220, maxHeight = 900,
+        management = { controls = { lock = true, minimize = true } },
+    })
+    local input = ui:CreateEditBox(window.content, {})
+    assert(not input.input:GetScript("OnDragStart") and not window.windowControls.lock:GetScript("OnDragStart"))
+    assert(not window.resizeGrip:GetScript("OnDragStart"))
+    local fixed = ui:CreateWindow({ movable = false })
+    assert(not fixed:GetScript("OnDragStart") and not fixed.emblemWidget:GetScript("OnDragStart"))
+    window:SetDiagnosticsEnabled(true)
+    window:Show()
+    local function place(x, y)
+        window:ClearAllPoints()
+        window:SetPoint("TOPLEFT", UIParent, "TOPLEFT", x, y)
+    end
+    local function offset()
+        return select(4, window:GetPoint(1))
+    end
+    local function drag(handle, dx, dy)
+        cursorX, cursorY = 699.20, 545.60
+        handle:Fire("OnMouseDown", "LeftButton")
+        cursorX, cursorY = cursorX + dx, cursorY + dy
+        handle:Fire("OnDragStart")
+    end
+    local function mockMove(dx, dy)
+        window.StartMoving = function(self)
+            Widget.StartMoving(self)
+            local x, y = offset()
+            place(x + dx, y + dy)
+        end
+    end
+    for _, scale in ipairs({ 0.64, 1.25 }) do
+        window:SetScale(scale / UIParent:GetEffectiveScale())
+        mockMove(12.27 / scale, -13.33 / scale)
+        for _, handle in ipairs({ window, window.header, window.emblemWidget }) do
+            place(100, -15)
+            drag(handle, 12.27, -13.33)
+            assert(window.moving and math.abs(offset() - 100 - 12.27 / scale) < 0.01)
+            handle:Fire("OnDragStop")
+            assert(not window.moving)
+        end
+    end
+    window:SetScale(0.64 / UIParent:GetEffectiveScale())
+    place(3, -4)
+    mockMove(-3, 4)
+    drag(window.header, -8, 8)
+    assert(window.moving and offset() == 0 and select(2, offset()) == 0)
+    window.header:Fire("OnDragStop")
+
+    -- Multiple unrelated start jumps are rejected. The next valid gesture uses the same window and state.
+    place(521, -154.17)
+    mockMove(-450, 154.17)
+    for _ = 1, 3 do
+        drag(window, 12.27, -13.33)
+        assert(not window.moving and offset() == 521)
+    end
+    mockMove(19.17, -20.83)
+    drag(window, 12.27, -13.33)
+    assert(window.moving and not window:IsMinimized() and window:GetWidth() == 820.83)
+    window:Fire("OnDragStop")
+
+    local grip = window.resizeGrip
+    window.GetResizeBounds = function() return 490, 260, 1220, 900 end
+    local function resizeAtCursor(width, height)
+        window.StartSizing = function(self, point)
+            Widget.StartSizing(self, point)
+            self:SetSize(width, height)
+        end
+        cursorX = (window:GetLeft() + window:GetWidth() - 14.33) * 0.64
+        cursorY = (window:GetTop() - window:GetHeight() + 10.84) * 0.64
+        grip:Fire("OnMouseDown", "LeftButton")
+    end
+    for _ = 1, 2 do
+        resizeAtCursor(1220, 900)
+        assert(not window.sizing and window:GetWidth() == 820.83 and window:GetHeight() == 534.17)
+    end
+    resizeAtCursor(809.17, 525.83)
+    assert(window.sizing == "BOTTOMRIGHT" and window:GetWidth() == 809.17)
+    grip:Fire("OnMouseUp", "LeftButton")
+    window:SetSize(495, 265)
+    resizeAtCursor(490, 260)
+    assert(window.sizing == "BOTTOMRIGHT" and window:GetWidth() == 490 and window:GetHeight() == 260)
+    grip:Fire("OnMouseUp", "LeftButton")
+    local trace = window:GetDiagnosticLog()
+    assert(trace:find("move.start.accepted cursor catch-up expected cursor=", 1, true))
+    assert(trace:find("move.start.recovery verified geometry restored", 1, true))
+    assert(trace:find("handle=emblem", 1, true))
+    assert(trace:find("resize.start.accepted grip snap expected grip=", 1, true))
+    assert(trace:find("resize.start.recovery verified geometry restored", 1, true))
+    window:Hide()
+    cursorX, cursorY = oldCursorX, oldCursorY
+end
+print("Native cursor catch-up, clamping, grip snaps, valid handles and rejection recovery passed.")
 testBrokerBars()
 print("Broker bar data, alignment, reuse, movement, late LDB subscriptions and demo regressions passed.")
 testMinimapBackends()
