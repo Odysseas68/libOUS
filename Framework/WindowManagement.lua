@@ -48,6 +48,39 @@ local function applyPoints(frame, points)
     for _, point in ipairs(points) do frame:SetPoint(unpack(point, 1, 5)) end
 end
 
+local anchorX = { TOPLEFT = 0, LEFT = 0, BOTTOMLEFT = 0, TOP = 0.5, CENTER = 0.5, BOTTOM = 0.5,
+    TOPRIGHT = 1, RIGHT = 1, BOTTOMRIGHT = 1 }
+local anchorY = { BOTTOMLEFT = 0, BOTTOM = 0, BOTTOMRIGHT = 0, LEFT = 0.5, CENTER = 0.5, RIGHT = 0.5,
+    TOPLEFT = 1, TOP = 1, TOPRIGHT = 1 }
+
+local function finite(value)
+    return not issecretvalue(value) and type(value) == "number" and value > -math.huge and value < math.huge
+end
+
+local function validAnchor(point)
+    return not issecretvalue(point) and type(point) == "string" and anchorX[point] ~= nil
+end
+
+local function clampPosition(left, bottom, width, height, screenWidth, screenHeight)
+    return math.max(0, math.min(screenWidth - width, left)),
+        math.max(0, math.min(screenHeight - height, bottom))
+end
+
+local function canCompact(region)
+    if not region.CanChangeProtectedState or (region.IsForbidden and region:IsForbidden()) then return false end
+    local protected, allowed = region:IsProtected(), region:CanChangeProtectedState()
+    if issecretvalue(protected) or issecretvalue(allowed) or protected or not allowed then return false end
+    if region.GetChildren then
+        for _, child in ipairs({ region:GetChildren() }) do
+            if not canCompact(child) then return false end
+        end
+        for _, child in ipairs({ region:GetRegions() }) do
+            if not canCompact(child) then return false end
+        end
+    end
+    return true
+end
+
 function lib.InstallWindowManagement(frame, setup)
     local options, style = setup.options, setup.style
     local minimized, maximized, locked, pinned = false, false, false, false
@@ -57,8 +90,10 @@ function lib.InstallWindowManagement(frame, setup)
     local changed = options.onStateChanged
     local title, emblem = frame.title, frame.emblemWidget
     local compactState, layingOutCompact
+    local temporary, transitioning, resetHeaderClick
 
     local function blocked()
+        if temporary then return "compacted" end
         if frame:IsProtected() then return "protected" end
         if InCombatLockdown() then return "combat" end
     end
@@ -83,6 +118,14 @@ function lib.InstallWindowManagement(frame, setup)
     local function scale()
         return frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
     end
+    local function screenGeometry()
+        local frameScale, screenScale = frame:GetEffectiveScale(), UIParent:GetEffectiveScale()
+        local width, height = UIParent:GetSize()
+        if finite(frameScale) and frameScale > 0 and finite(screenScale) and screenScale > 0
+            and finite(width) and width > 0 and finite(height) and height > 0 then
+            return frameScale / screenScale, width, height
+        end
+    end
     local function topLeft()
         local left, top = frame:GetLeft(), frame:GetTop()
         if left and top and frame:IsVisible() then
@@ -106,42 +149,58 @@ function lib.InstallWindowManagement(frame, setup)
         frame:ClearAllPoints()
         frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
     end
-    -- Pack the visible controls and size the one-line title against the scaled screen.
-    local function layoutCompact()
-        if layingOutCompact then return end
-        layingOutCompact = true
+    local function readTitleWidth(shown)
+        if shown and not options.minimizedWidth then
+            local measured = title:GetUnboundedStringWidth()
+            if finite(measured) then return math.ceil(measured) end
+        end
+        return 0
+    end
+
+    -- Measure the compact chrome without changing anchors or the title's text settings.
+    local function measureCompact(titleWidth, iconWidth, iconHeight, screenWidth, screenHeight)
         local pad, gap = style.minimizedPadding, setup.titleGap
         local chromeWidth, chromeHeight = 2 * pad, 16
-        local last
+        local hasControl
         for index = #setup.controls, 1, -1 do
             local button = setup.controls[index].button
             if button:IsShown() then
                 local width, height = button:GetSize()
-                chromeWidth = chromeWidth + width + (last and setup.controlGap or gap)
+                chromeWidth = chromeWidth + width + (hasControl and setup.controlGap or gap)
                 chromeHeight = math.max(chromeHeight, height)
+                hasControl = true
+            end
+        end
+        if iconWidth then
+            chromeWidth = chromeWidth + iconWidth + gap
+            chromeHeight = math.max(chromeHeight, iconHeight)
+        end
+        local preferred = options.minimizedWidth or math.max(style.minimizedWidth, chromeWidth + titleWidth)
+        local barHeight = math.max(options.minimizedHeight or style.minimizedHeight, 2 * pad + chromeHeight)
+        local width = math.min(math.max(preferred, chromeWidth + 32), screenWidth)
+        return width, math.min(barHeight, screenHeight), chromeWidth
+    end
+
+    -- Pack the visible controls and size the one-line title against the scaled screen.
+    local function layoutCompact(titleWidth)
+        if layingOutCompact then return end
+        layingOutCompact = true
+        local pad, gap = style.minimizedPadding, setup.titleGap
+        local icon = emblem and emblem:IsShown() and emblem
+        local ratio = scale()
+        local width, barHeight, chromeWidth = measureCompact(titleWidth or readTitleWidth(compactState.titleShown),
+            icon and icon:GetWidth(), icon and icon:GetHeight(),
+            UIParent:GetWidth() / ratio, UIParent:GetHeight() / ratio)
+        local last
+        for index = #setup.controls, 1, -1 do
+            local button = setup.controls[index].button
+            if button:IsShown() then
                 button:ClearAllPoints()
                 button:SetPoint("RIGHT", last or frame.header, last and "LEFT" or "RIGHT",
                     last and -setup.controlGap or 0, 0)
                 last = button
             end
         end
-
-        local icon = emblem and emblem:IsShown() and emblem
-        if icon then
-            chromeWidth = chromeWidth + icon:GetWidth() + gap
-            chromeHeight = math.max(chromeHeight, icon:GetHeight())
-        end
-
-        local titleWidth = 0
-        if compactState.titleShown and not options.minimizedWidth then
-            local measured = title:GetUnboundedStringWidth()
-            if not issecretvalue(measured) then titleWidth = math.ceil(measured) end
-        end
-        local preferred = options.minimizedWidth or math.max(style.minimizedWidth, chromeWidth + titleWidth)
-        local ratio = scale()
-        local width = math.min(math.max(preferred, chromeWidth + 32), UIParent:GetWidth() / ratio)
-        local barHeight = math.max(options.minimizedHeight or style.minimizedHeight, 2 * pad + chromeHeight)
-        barHeight = math.min(barHeight, UIParent:GetHeight() / ratio)
         frame:SetSize(width, barHeight)
         frame.header:SetHeight(math.max(1, barHeight - 2 * pad))
         title:SetShown(compactState.titleShown and width > chromeWidth)
@@ -158,7 +217,15 @@ function lib.InstallWindowManagement(frame, setup)
     end
 
     -- Save the consumer's title and control layout before applying compact-only constraints.
-    local function layoutHeader(compact)
+    local function restoreTitle(saved)
+        for button, points in pairs(saved.controlPoints) do applyPoints(button, points) end
+        title:SetWordWrap(saved.wordWrap)
+        title:SetMaxLines(saved.maxLines)
+        title:SetShown(saved.titleShown)
+        applyPoints(title, saved.titlePoints)
+    end
+
+    local function layoutHeader(compact, titleWidth)
         local pad = compact and style.minimizedPadding or setup.padding
         frame.header:ClearAllPoints()
         frame.header:SetPoint("TOPLEFT", frame, "TOPLEFT", pad, -pad)
@@ -178,16 +245,12 @@ function lib.InstallWindowManagement(frame, setup)
             end
             title:SetWordWrap(false)
             title:SetMaxLines(1)
-            layoutCompact()
+            layoutCompact(titleWidth)
         else
             local saved = compactState
             compactState = nil
             frame.header:SetHeight(setup.headerHeight)
-            for button, points in pairs(saved.controlPoints) do applyPoints(button, points) end
-            title:SetWordWrap(saved.wordWrap)
-            title:SetMaxLines(saved.maxLines)
-            title:SetShown(saved.titleShown)
-            applyPoints(title, saved.titlePoints)
+            restoreTitle(saved)
         end
     end
     local function rememberNormal()
@@ -215,6 +278,183 @@ function lib.InstallWindowManagement(frame, setup)
     function frame.IsMaximized() return maximized end
     function frame.IsLocked() return locked end
     function frame.IsPinned() return pinned end
+
+    function frame.IsTemporarilyCompacted() return temporary ~= nil end
+
+    function frame.GetCompactionOffsets(_, point, relativePoint)
+        if transitioning then return nil, "busy" end
+        if options.temporaryCompaction ~= true or frame:GetParent() ~= UIParent then return nil, "unsupported" end
+        if not canCompact(frame) then return nil, "protected" end
+        if not frame:IsVisible() then return nil, "hidden" end
+        if not validAnchor(point) then return nil, "placement" end
+        if issecretvalue(relativePoint) then return nil, "placement" end
+        if relativePoint == nil then relativePoint = point end
+        if not validAnchor(relativePoint) then return nil, "placement" end
+
+        local ratio, screenWidth, screenHeight = screenGeometry()
+        local left, top = frame:GetLeft(), frame:GetTop()
+        local screenLeft, screenTop = UIParent:GetLeft(), UIParent:GetTop()
+        if not ratio or not finite(left) or not finite(top) or not finite(screenLeft) or not finite(screenTop) then
+            return nil, "screen"
+        end
+        local width, height
+        if minimized or temporary then
+            width, height = frame:GetSize()
+            if not finite(width) or not finite(height) or width <= 0 or height <= 0 then return nil, "screen" end
+            width, height = math.min(width, screenWidth / ratio), math.min(height, screenHeight / ratio)
+        else
+            local iconSize = emblem and emblem:IsShown() and setup.compactEmblem > 0 and setup.compactEmblem
+            width, height = measureCompact(readTitleWidth(title:IsShown()), iconSize, iconSize,
+                screenWidth / ratio, screenHeight / ratio)
+        end
+        width, height = width * ratio, height * ratio
+        local bottom = top * ratio - screenTop + screenHeight - height
+        left, bottom = clampPosition(left * ratio - screenLeft, bottom, width, height, screenWidth, screenHeight)
+        return left + width * anchorX[point] - screenWidth * anchorX[relativePoint],
+            bottom + height * anchorY[point] - screenHeight * anchorY[relativePoint]
+    end
+
+    local function restoreTemporary()
+        local saved = temporary
+        frame:SetScale(saved.scale)
+        frame:SetSize(saved.width, saved.height)
+        applyPoints(frame, saved.points)
+        if not minimized then
+            applyPoints(frame.header, saved.headerPoints)
+            frame.header:SetHeight(saved.headerHeight)
+            if emblem then
+                emblem:SetSize(saved.emblemWidth, saved.emblemHeight)
+                emblem:SetShown(saved.emblemShown)
+            end
+            if compactState then restoreTitle(compactState) end
+        end
+        for child, shown in pairs(saved.headerChildren) do child:SetShown(shown) end
+        for button, enabled in pairs(saved.buttons) do button:SetEnabled(enabled) end
+        for region, points in pairs(saved.bodyPoints) do applyPoints(region, points) end
+        frame.content:SetShown(saved.contentShown)
+        frame.footer:SetShown(saved.footerShown)
+        if frame.resizeGrip then frame.resizeGrip:SetShown(saved.gripShown) end
+        if saved.escapeIndex then
+            table.insert(UISpecialFrames, math.min(saved.escapeIndex, #UISpecialFrames + 1), setup.escapeName)
+            saved.escapeIndex = nil
+        end
+        if not minimized then compactState = nil end
+        temporary = nil
+    end
+
+    function frame.RestoreTemporaryCompaction()
+        if transitioning then return false, "busy" end
+        if not temporary then return false, "unchanged" end
+        if InCombatLockdown() then return false, "combat" end
+        if frame:GetParent() ~= UIParent then return false, "unsupported" end
+        if not canCompact(frame) then return false, "protected" end
+        transitioning = true
+        local ok = pcall(restoreTemporary)
+        transitioning = false
+        if not ok then return false, "restore-failed" end
+        return true
+    end
+
+    function frame.CompactTemporarily(_, placement)
+        if transitioning then return false, "busy" end
+        if temporary then return false, "unchanged" end
+        if options.temporaryCompaction ~= true or frame:GetParent() ~= UIParent then return false, "unsupported" end
+        if not canCompact(frame) then return false, "protected" end
+        if not frame:IsVisible() then return false, "hidden" end
+        if issecretvalue(placement) then return false, "placement" end
+        if placement == nil then placement = {} end
+        if type(placement) ~= "table" then return false, "placement" end
+        local point, relative = placement.point, placement.relativePoint
+        local x, y = placement.x, placement.y
+        if issecretvalue(point) or issecretvalue(relative) or issecretvalue(x) or issecretvalue(y) then
+            return false, "placement"
+        end
+        if point == nil then point = "TOP" end
+        if relative == nil then relative = point end
+        if x == nil then x = 0 end
+        if y == nil then y = 0 end
+        if not validAnchor(point) or not validAnchor(relative) or not finite(x) or not finite(y) then
+            return false, "placement"
+        end
+        local ratio, screenWidth, screenHeight = screenGeometry()
+        if not ratio then return false, "screen" end
+
+        local width, height = frame:GetSize()
+        local originalScale = frame:GetScale()
+        if not finite(width) or not finite(height) or not finite(originalScale)
+            or width <= 0 or height <= 0 or originalScale <= 0 then return false, "screen" end
+        local saved = {
+            points = savePoints(frame), width = width, height = height, scale = originalScale,
+            headerPoints = savePoints(frame.header), headerHeight = frame.header:GetHeight(),
+            contentShown = frame.content:IsShown(), footerShown = frame.footer:IsShown(),
+            gripShown = frame.resizeGrip and frame.resizeGrip:IsShown(), headerChildren = {}, buttons = {},
+            bodyPoints = {},
+        }
+        if InCombatLockdown() then
+            for _, anchor in ipairs(saved.points) do
+                if anchor[2] ~= UIParent then return false, "unsupported" end
+            end
+        end
+        if emblem then
+            saved.emblemWidth, saved.emblemHeight = emblem:GetSize()
+            saved.emblemShown = emblem:IsShown()
+        end
+        local titleWidth = not minimized and readTitleWidth(title:IsShown())
+        for _, spec in ipairs(setup.controls) do saved.buttons[spec.button] = spec.button:IsEnabled() end
+        for _, child in ipairs({ frame.header:GetChildren() }) do
+            if child ~= emblem and saved.buttons[child] == nil then saved.headerChildren[child] = child:IsShown() end
+        end
+
+        -- Keep a separate snapshot so normal/minimized restoration bookkeeping stays intact.
+        temporary, transitioning = saved, true
+        local ok = pcall(function()
+            if resetHeaderClick then resetHeaderClick() end
+            stop()
+            dismiss()
+            for index, name in ipairs(UISpecialFrames) do
+                if name == setup.escapeName then
+                    saved.escapeIndex = index
+                    table.remove(UISpecialFrames, index)
+                    break
+                end
+            end
+            for child in pairs(saved.headerChildren) do lib.HideContent(child) end
+            for button in pairs(saved.buttons) do button:SetEnabled(false) end
+            lib.HideContent(frame.content)
+            lib.HideContent(frame.footer)
+            -- Keep hidden viewports at their expanded size so compact geometry cannot clamp their scroll offsets.
+            for _, region in ipairs({ frame.content, frame.footer }) do
+                local w, h = region:GetSize()
+                if finite(w) and finite(h) and w > 0 and h > 0 then
+                    saved.bodyPoints[region] = savePoints(region)
+                    region:SetSize(w, h)
+                    region:ClearAllPoints()
+                    region:SetPoint("TOPLEFT", frame, "TOPLEFT")
+                end
+            end
+            if frame.resizeGrip then frame.resizeGrip:Hide() end
+            if not minimized then
+                emblemShown = saved.emblemShown
+                layoutHeader(true, titleWidth)
+            elseif width * ratio > screenWidth or height * ratio > screenHeight then
+                frame:SetSize(math.min(width, screenWidth / ratio), math.min(height, screenHeight / ratio))
+            end
+            local w, h = frame:GetSize()
+            w, h = w * ratio, h * ratio
+            local left = screenWidth * anchorX[relative] + x - w * anchorX[point]
+            local bottom = screenHeight * anchorY[relative] + y - h * anchorY[point]
+            left, bottom = clampPosition(left, bottom, w, h, screenWidth, screenHeight)
+            placeTopLeft(left, bottom + h - screenHeight)
+        end)
+        transitioning = false
+        if not ok then
+            layingOutCompact = false
+            -- A failed combat transaction retains its snapshot for recovery after combat.
+            frame:RestoreTemporaryCompaction()
+            return false, "compact-failed"
+        end
+        return true
+    end
 
     function frame.Minimize(_, shouldNotify)
         local reason = blocked()
@@ -330,8 +570,8 @@ function lib.InstallWindowManagement(frame, setup)
         return true
     end
 
-    setup.canMove = function() return not locked and (minimized or not maximized) end
-    setup.canResize = function() return not (locked or minimized or maximized) end
+    setup.canMove = function() return not temporary and not locked and (minimized or not maximized) end
+    setup.canResize = function() return not (temporary or locked or minimized or maximized) end
     setup.moved = function()
         if minimized and not maximized then
             movedLeft, movedTop = topLeft()
@@ -341,10 +581,12 @@ function lib.InstallWindowManagement(frame, setup)
 
     if options.doubleClickMinimize then
         local last, lastX, lastY, down
+        resetHeaderClick = function() down, last = false, nil end
         frame.header:EnableMouse(true)
         frame.header:HookScript("OnMouseDown", function(_, key) down = key == "LeftButton" end)
         frame.header:HookScript("OnDragStart", function() down, last = false, nil end)
         frame.header:HookScript("OnMouseUp", function(_, key)
+            if temporary then down, last = false, nil; return end
             if key ~= "LeftButton" or not down then return end
             down = false
             local now = GetTime()
@@ -358,7 +600,7 @@ function lib.InstallWindowManagement(frame, setup)
                 last, lastX, lastY = now, x, y
             end
         end)
-        frame:HookScript("OnHide", function() down, last = false, nil end)
+        frame:HookScript("OnHide", resetHeaderClick)
     end
 
     -- Native setters and visibility changes update compact geometry without polling.

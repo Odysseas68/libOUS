@@ -263,7 +263,9 @@ function lib.contextMethods:CreateWindow(options)
         frame.emblemWidget:SetPoint("LEFT")
         frame.emblem = frame.emblemWidget.texture
     end
-    local function close() frame:Hide() end
+    local function close()
+        if not frame.IsTemporarilyCompacted or not frame:IsTemporarilyCompacted() then frame:Hide() end
+    end
     local function controlTexture(key, override)
         if override == nil then override = media[key] end
         return self:ResolveMedia(key, override)
@@ -341,6 +343,7 @@ function lib.contextMethods:CreateWindow(options)
         if setup then setup.stopSizing = stop end
     end
     if setup then
+        setup.escapeName = name
         setup.width, setup.height = width, height
         setup.maxWidth, setup.maxHeight = options.maxWidth, options.maxHeight
         setup.defaultPoints, setup.titleGap = { anchor }, style.titleGap

@@ -106,6 +106,15 @@ function Widget:GetChildren()
     end
     return unpack(children)
 end
+function Widget:GetRegions()
+    local regions = {}
+    for _, child in ipairs(self.children) do
+        if child.kind == "FontString" or child.kind == "Texture" or child.kind == "Line" then
+            regions[#regions + 1] = child
+        end
+    end
+    return unpack(regions)
+end
 function Widget:IsObjectType(kind) return self.kind == kind end
 function Widget:SetClipsChildren(value) self.clipsChildren = value end
 function Widget:DoesClipChildren() return self.clipsChildren == true end
@@ -125,6 +134,8 @@ function Widget:StartMoving() self.moving = true end
 function Widget:StartSizing(point) self.sizing = point end
 function Widget:StopMovingOrSizing() self.moving, self.sizing = false, nil end
 function Widget:IsProtected() return self.protected == true end
+function Widget:IsForbidden() return self.forbidden == true end
+function Widget:CanChangeProtectedState() return not self.restricted and not self.protected end
 function Widget:SetDontSavePosition(value) self.dontSavePosition = value end
 function Widget:GetTop() return self.top or 460 end
 function Widget:GetBottom() return self.bottom or 430 end
@@ -133,6 +144,7 @@ function Widget:GetEffectiveScale()
     return self.scale or (self.localScale or 1) * (self.parent and self.parent:GetEffectiveScale() or 1)
 end
 function Widget:SetScale(scale) self.localScale = scale end
+function Widget:GetScale() return self.localScale or 1 end
 function Widget:GetLeft() return self.left end
 function Widget:GetRight() return self.right end
 function Widget:IsMouseOver() return self.mouseOver == true end
@@ -1038,7 +1050,9 @@ local function testColorPicker()
         assert(not region.scripts.OnUpdate)
     end
     local function escape()
-        local modalKeys = assert(find(frames, function(frame) return frame.events.PLAYER_REGEN_DISABLED end))
+        local modalKeys = assert(find(frames, function(frame)
+            return frame.keyboardEnabled and frame.events.PLAYER_REGEN_DISABLED
+        end))
         modalKeys:Fire("OnKeyDown", "ESCAPE")
     end
 
@@ -1140,7 +1154,9 @@ local function testColorPicker()
     assert(not picker:SetColor({ r = -1, g = 1, b = 0 }, true))
     assert(picker:SetColor({ r = 1, g = 1, b = 1 }, true) and #commits == 2)
     assert(picker:Open())
-    local modalKeys = assert(find(frames, function(frame) return frame.events.PLAYER_REGEN_DISABLED end))
+    local modalKeys = assert(find(frames, function(frame)
+        return frame.keyboardEnabled and frame.events.PLAYER_REGEN_DISABLED
+    end))
     combat = true
     modalKeys:Fire("OnEvent", "PLAYER_REGEN_DISABLED")
     assert(not picker:IsOpen() and not picker:Open())
@@ -1701,7 +1717,7 @@ local function testDefaultMovement()
     for _, example in ipairs({
         { "Data", "Open data table examples", "Simulated data tables" },
         { "Text", "Open multiline examples", "Multiline text" },
-        { "Layout", "Open scroll container", "Scroll container" },
+        { "Layout", "Compare scrollbar styles", "Scrollbar styles" },
         { "Frames", "Open sample dialog", "Sample dialog" },
     }) do
         showcaseCategory(example[1])
@@ -1710,6 +1726,25 @@ local function testDefaultMovement()
         local modal = assert(find(frames, function(widget)
             return widget.title and widget.title.text == example[3] and widget:IsVisible()
         end))
+        if example[3] == "Scrollbar styles" then
+            local panes = {}
+            for _, child in ipairs(modal.content.children) do
+                if child.scrollBar then panes[#panes + 1] = child end
+            end
+            assert(#panes == 2)
+            local _, slimThumb = panes[1].scrollBar.children[1]:GetChildren()
+            local _, gripThumb = panes[2].scrollBar.children[1]:GetChildren()
+            assert(slimThumb:GetWidth() == 4 and gripThumb:GetWidth() == 10)
+            for _, pane in ipairs(panes) do
+                pane.viewport:SetSize(144, 145)
+                pane.scrollBar:SetHeight(145)
+                assert(pane.scrollBar:GetThumbMode() == "fixed")
+                assert(pane.scrollBar.children[1]:GetThumbTexture():GetHeight() == 32)
+            end
+            panes[1].viewport:Fire("OnMouseWheel", -1)
+            panes[1]:Fire("OnUpdate", 0.20)
+            assert(panes[1]:GetScroll() > 0 and panes[2]:GetScroll() == 0)
+        end
         assert(modal.dragButtons[1] == "LeftButton" and modal.header.dragButtons[1] == "LeftButton")
         assert(not modal.actions[1].dragButtons and not modal.actions[1]:GetScript("OnDragStart"))
         modal:Fire("OnDragStart")
@@ -3411,6 +3446,136 @@ local function testCompactTitleWidths()
     minimal:Hide()
 end
 
+local function testScrollGrip()
+    local theme = context:GetTheme()
+    local slimBar = context:CreateScrollBar(UIParent, { height = 100 })
+    local _, slimThumb = slimBar.children[1]:GetChildren()
+    assert(slimThumb:GetWidth() == 4 and slimThumb:GetHeight() == 32)
+    assert(not find(slimThumb.children, function(texture) return texture.texture == theme.media.scrollGrip end))
+    slimBar:SetVisibleFraction(0.5)
+    assert(slimBar:GetThumbMode() == "proportional" and slimThumb:GetHeight() == 50)
+
+    addon.libOUS:RegisterTheme("Grip default test", { scrollBar = { thumbStyle = "grip", gripThumbWidth = 12 } })
+    local themed = addon.libOUS:CreateContext("Grip default test", { theme = "Grip default test" })
+    local themedBar = themed:CreateScrollBar(UIParent)
+    local _, themedThumb = themedBar.children[1]:GetChildren()
+    assert(themedThumb:GetWidth() == 12)
+    local override = themed:CreateScrollBar(UIParent, { thumbStyle = "slim", style = { thumbWidth = 5 } })
+    local _, overrideThumb = override.children[1]:GetChildren()
+    assert(overrideThumb:GetWidth() == 5)
+    assert(not find(overrideThumb.children, function(texture) return texture.texture == theme.media.scrollGrip end))
+
+    local fixed = context:CreateScrollBar(UIParent, { thumbStyle = "grip", height = 100, maxThumbSize = 36 })
+    local slider = fixed.children[1]
+    local track, thumb = slider:GetChildren()
+    local grip = assert(find(thumb.children, function(texture) return texture.texture == theme.media.scrollGrip end))
+    local point, target, relativePoint = thumb:GetPoint(1)
+    assert(point == "CENTER" and target == slider:GetThumbTexture() and relativePoint == "CENTER")
+    point, target, relativePoint = grip:GetPoint(1)
+    assert(point == "CENTER" and target == thumb and relativePoint == "CENTER")
+    assert(fixed:GetWidth() == 18 and slider:GetThumbTexture():GetWidth() == 18 and track:GetWidth() == 4)
+    assert(thumb:GetWidth() == 10 and thumb:GetHeight() == 32 and grip:GetWidth() == 7 and grip:GetHeight() == 7)
+    local function checkColors(bodyKey, gripKey)
+        local ink, accent = theme.colors[bodyKey], theme.colors[gripKey]
+        local fill = thumb.children[1].tint
+        assert(fill[1] == ink.r and fill[2] == ink.g and fill[3] == ink.b)
+        assert(grip.tint[1] == accent.r and grip.tint[2] == accent.g and grip.tint[3] == accent.b)
+        assert(grip.tint[4] == 0.55)
+    end
+    checkColors("antiqueGold", "darkGunmetal")
+    slider:Fire("OnEnter")
+    checkColors("brightMetallicGold", "darkGunmetal")
+    slider:Fire("OnMouseDown", "LeftButton")
+    checkColors("highlightGold", "mainBackground")
+    slider:Fire("OnMouseUp", "LeftButton")
+    checkColors("brightMetallicGold", "darkGunmetal")
+    fixed:SetEnabled(false)
+    checkColors("switchAluminiumMuted", "panelBackground")
+    fixed:SetEnabled(true)
+    fixed:Hide()
+    checkColors("antiqueGold", "darkGunmetal")
+
+    fixed:SetVisibleFraction(0.65)
+    assert(fixed:GetThumbMode() == "proportional" and thumb:GetHeight() == 36 and grip:GetHeight() == 7)
+    fixed:SetHeight(9)
+    assert(thumb:GetHeight() == 8 and grip:GetWidth() == 4 and grip:GetHeight() == 4)
+    fixed:SetHeight(100)
+    fixed:SetThumbSize(12)
+    assert(fixed:GetThumbMode() == "fixed" and thumb:GetHeight() == 18 and grip:GetHeight() == 7)
+
+    local custom = context:CreateScrollBar(UIParent, {
+        thumbStyle = "grip",
+        style = { thumbWidth = 6, gripWidth = 8, gripHeight = 4, gripOpacity = 0.3 },
+        media = { scrollGrip = 123456 },
+    })
+    local _, customThumb = custom.children[1]:GetChildren()
+    local customGrip = assert(find(customThumb.children, function(texture) return texture.texture == 123456 end))
+    assert(customGrip:GetWidth() == 4.5 and customGrip:GetHeight() == 2.25 and customGrip.tint[4] == 0.3)
+    local bare = context:CreateScrollBar(UIParent, { thumbStyle = "grip", media = { scrollGrip = false } })
+    local _, bareThumb = bare.children[1]:GetChildren()
+    assert(not find(bareThumb.children, function(texture) return texture.texture == theme.media.scrollGrip end))
+
+    local scroll = context:CreateScrollContainer(UIParent, {
+        contentHeight = 350, smoothScroll = true, scrollDuration = 0.20, hideWhenFits = true,
+        scrollBar = { thumbStyle = "grip", thumbMode = "fixed", thumbSize = 32 },
+    })
+    scroll.viewport:SetSize(200, 100)
+    local bar = scroll.scrollBar
+    local native = bar.children[1]
+    local function expect(offset)
+        assert(math.abs(scroll:GetScroll() - offset) < 0.0001 and bar:GetValue() == scroll:GetScroll())
+    end
+    scroll.viewport:Fire("OnMouseWheel", -1)
+    scroll.viewport:Fire("OnMouseWheel", -1)
+    expect(0)
+    scroll:Fire("OnUpdate", 0.10)
+    expect(84)
+    scroll.viewport:Fire("OnMouseWheel", 1)
+    scroll:Fire("OnUpdate", 0.20)
+    expect(36)
+    assert(not scroll:GetScript("OnUpdate"))
+
+    native:Fire("OnMouseWheel", -1)
+    native:Fire("OnMouseDown", "LeftButton")
+    assert(not scroll:GetScript("OnUpdate"))
+    -- Both a native track click and a thumb drag deliver the slider's value change.
+    native:SetValue(128)
+    expect(128)
+    native:SetValue(171.5)
+    expect(171.5)
+    native:Fire("OnMouseUp", "LeftButton")
+    scroll:SetScroll(999)
+    expect(250)
+    scroll.viewport:Fire("OnMouseWheel", -1)
+    assert(not scroll:GetScript("OnUpdate"))
+    scroll.viewport:SetHeight(200)
+    expect(150)
+    scroll:SetContentHeight(90)
+    expect(0)
+    assert(not bar:IsShown())
+    scroll:SetContentHeight(350)
+    assert(bar:IsShown() and bar:GetThumbMode() == "fixed" and native:GetThumbTexture():GetHeight() == 32)
+    scroll:SetScroll(-1)
+    expect(0)
+
+    local entries = {}
+    for index = 1, 16 do entries[index] = { value = index, label = "Row " .. index } end
+    local dropdown = context:CreateDropdown(UIParent, { entries = entries, popupHeight = 120,
+        scroll = { smoothScroll = true, scrollDuration = 0.20, scrollBar = { thumbMode = "fixed", thumbSize = 32 } },
+    })
+    local popup, _, viewport = open(dropdown)
+    local popupScroll = viewport:GetParent()
+    assert(popupScroll:GetScrollRange() > 0)
+    viewport:Fire("OnMouseWheel", -1)
+    popupScroll:Fire("OnUpdate", 0.20)
+    assert(popupScroll:GetScroll() > 0 and popupScroll.scrollBar:GetValue() == popupScroll:GetScroll())
+    assert(dropdown:GetValue() == nil)
+    popup:Hide()
+end
+
+testScrollGrip()
+print("Scrollbar style selection, geometry, interaction states, wheel easing and range synchronization passed.")
+
 local function testResponsiveGrid()
     local oldAfter, delayed = C_Timer.After, {}
     C_Timer.After = function(_, callback) delayed[#delayed + 1] = callback end
@@ -3499,6 +3664,16 @@ local function testResponsiveGrid()
     demoGrid:SetWidth(635)
     assert(example:IsShown() and example.resizeGrip and demoGrid:GetColumnCount() == 3)
     assert(demoGrid:GetContentHeight() > 0 and demoScroll.content:GetHeight() == demoGrid:GetContentHeight())
+    demoScroll.viewport:SetHeight(110)
+    assert(demoScroll.scrollBar:GetThumbMode() == "fixed")
+    local _, demoThumb = demoScroll.scrollBar.children[1]:GetChildren()
+    assert(demoThumb:GetWidth() == 10)
+    assert(demoScroll.scrollBar.children[1]:GetThumbTexture():GetHeight() == 32)
+    demoScroll.viewport:Fire("OnMouseWheel", -1)
+    demoScroll:Fire("OnUpdate", 0.19)
+    assert(demoScroll:GetScript("OnUpdate"))
+    demoScroll:Fire("OnUpdate", 0.02)
+    assert(not demoScroll:GetScript("OnUpdate") and demoScroll:GetScroll() > 0)
     local count = #UIParent.children
     example:Hide()
     click(launcher)
@@ -3508,9 +3683,235 @@ end
 
 testResponsiveGrid()
 print("Responsive grid reflow, spacing, retained child state, scroll extent and demo reuse passed.")
+local function testTemporaryCompaction()
+    local settings = { temporaryCompaction = true, controls = { minimize = true, lock = true, pin = true } }
+    local frame = context:CreateWindow({ title = "Temporary", width = 540, height = 380, footerHeight = 32,
+        resizable = true, management = settings, position = { point = "BOTTOM", x = 25, y = 40 } })
+    local escape = UISpecialFrames[#UISpecialFrames]
+    local draft = context:CreateEditBox(frame.content, { value = "Retain draft" })
+    local extra = context:CreateButton(frame.header, { text = "Header action" })
+    frame:SetScale(1.25)
+    frame:Show()
+    frame.content:SetSize(500, 280)
+    local scroll = context:CreateScrollContainer(frame.content, { contentHeight = 600 })
+    scroll.viewport:SetSize(300, 240)
+    scroll:SetScroll(150)
+    local function expectOriginal()
+        local point, parent, relative, x, y = frame:GetPoint(1)
+        assert(point == "BOTTOM" and parent == UIParent and relative == "BOTTOM" and x == 25 and y == 40)
+        assert(frame:GetWidth() == 540 and frame:GetHeight() == 380 and frame:GetScale() == 1.25)
+        assert(not frame:IsTemporarilyCompacted() and frame.content:IsShown() and frame.footer:IsShown())
+        assert(extra:IsShown() and frame.closeButton:IsEnabled() and draft:GetValue() == "Retain draft")
+        assert(select(2, frame.content:GetPoint(1)) == frame.header and scroll:GetScroll() == 150)
+        assert(find(UISpecialFrames, function(name) return name == escape end))
+    end
+    local ordinary = context:CreateWindow({ management = {} })
+    assert(select(2, ordinary:CompactTemporarily()) == "unsupported")
+    local embedded = context:CreateWindow({ parent = frame.content, management = settings })
+    assert(select(2, embedded:CompactTemporarily()) == "unsupported")
+    embedded.protected = true
+    assert(select(2, frame:CompactTemporarily()) == "protected")
+    embedded.protected = nil
+    extra.restricted = true
+    assert(select(2, frame:CompactTemporarily()) == "protected")
+    extra.restricted = nil
+    assert(select(2, frame:CompactTemporarily({ x = math.huge })) == "placement")
+    expectOriginal()
+
+    for _, anchor in ipairs({ { "TOPLEFT", 0, 1 }, { "TOP", 0.5, 1 }, { "TOPRIGHT", 1, 1 },
+        { "LEFT", 0, 0.5 }, { "CENTER", 0.5, 0.5 }, { "RIGHT", 1, 0.5 },
+        { "BOTTOMLEFT", 0, 0 }, { "BOTTOM", 0.5, 0 }, { "BOTTOMRIGHT", 1, 0 } }) do
+        combat = true
+        assert(select(2, frame:Minimize()) == "combat")
+        assert(frame:CompactTemporarily({ point = anchor[1] }))
+        local w, h = frame:GetWidth() * 1.25, frame:GetHeight() * 1.25
+        local _, parent, relative, x, y = frame:GetPoint(1)
+        assert(parent == UIParent and relative == "TOPLEFT")
+        assert(math.abs(x * 1.25 - (1280 - w) * anchor[2]) < 0.001)
+        assert(math.abs(y * 1.25 - (720 - h) * (anchor[3] - 1)) < 0.001)
+        assert(select(2, frame:CompactTemporarily({ point = "CENTER" })) == "unchanged")
+        assert(select(2, frame:RestoreTemporaryCompaction()) == "combat")
+        assert(select(2, frame:Restore()) == "compacted" and select(2, frame:SetPinned(true)) == "compacted")
+        assert(not frame.content:IsShown() and not frame.footer:IsShown() and not frame.resizeGrip:IsShown())
+        assert(frame.content:GetWidth() == 500 and frame.content:GetHeight() == 280 and scroll:GetScroll() == 150)
+        assert(not extra:IsShown() and not frame.closeButton:IsEnabled())
+        assert(not find(UISpecialFrames, function(name) return name == escape end))
+        click(frame.closeButton)
+        assert(frame:IsShown() and frame:IsTemporarilyCompacted())
+        combat = false
+        frame.header:Fire("OnDragStart")
+        assert(not frame.moving and frame:RestoreTemporaryCompaction())
+        expectOriginal()
+    end
+
+    assert(frame:CompactTemporarily({ point = "TOPLEFT", relativePoint = "CENTER", x = 30, y = -40 }))
+    assert(select(4, frame:GetPoint(1)) * 1.25 == 670 and select(5, frame:GetPoint(1)) * 1.25 == -400)
+    assert(frame:RestoreTemporaryCompaction())
+    assert(frame:CompactTemporarily({ point = "TOPRIGHT", x = 5000, y = 5000 }))
+    assert(select(4, frame:GetPoint(1)) * 1.25 + frame:GetWidth() * 1.25 == 1280)
+    assert(select(5, frame:GetPoint(1)) == 0 and frame:RestoreTemporaryCompaction())
+    assert(frame:SetLocked(true) and frame:SetPinned(true) and frame:Maximize() and frame:Minimize())
+    local minimizedWidth = frame:GetWidth()
+    assert(frame:CompactTemporarily({ point = "BOTTOMRIGHT" }))
+    assert(frame:IsLocked() and frame:IsPinned() and frame:IsMinimized() and frame:IsMaximized())
+    assert(frame:RestoreTemporaryCompaction() and frame:GetWidth() == minimizedWidth and not frame.content:IsShown())
+    assert(frame:Restore() and frame:Restore() and frame:SetLocked(false) and frame:SetPinned(false))
+    expectOriginal()
+
+    local setSize = frame.SetSize
+    frame.SetSize = function() error("mock native failure") end
+    combat = true
+    assert(select(2, frame:CompactTemporarily()) == "compact-failed" and frame:IsTemporarilyCompacted())
+    combat = false
+    assert(select(2, frame:RestoreTemporaryCompaction()) == "restore-failed")
+    frame.SetSize = setSize
+    assert(frame:RestoreTemporaryCompaction())
+    expectOriginal()
+
+    frame.SetSize = function(self)
+        self.SetSize = setSize
+        error("mock failure with immediate rollback")
+    end
+    assert(select(2, frame:CompactTemporarily()) == "compact-failed")
+    expectOriginal()
+    frame:Hide()
+    assert(select(2, frame:CompactTemporarily()) == "hidden")
+
+    local framesPage = demoCategory("Frames")
+    local launch = assert(find(frames, function(child) return child.text == "Temporary compaction" and child:IsVisible() end))
+    click(launch.parent)
+    local panel = assert(find(frames, function(child) return child.content and child.title
+        and child.title:GetText() == "Temporary compaction" end))
+    local target = assert(find(UIParent.children, function(child) return child.title
+        and child.title:GetText() == "Compaction test window" end))
+    local oldLeft, oldTop = UIParent.left, UIParent.top
+    UIParent.left, UIParent.top = 0, 720
+    target.left, target.top = 260, 590
+    panel.left, panel.top = 12, 405
+    local capture = assert(find(panel.content.children, function(child)
+        return child.label and child.label:GetText() == "Use current window position"
+    end))
+    local originalPoints = target.points
+    click(capture)
+    assert(target.points == originalPoints and not target:IsTemporarilyCompacted())
+    local automatic = assert(find(panel.content.children, function(child) return child.kind == "Button" and child.GetValue end))
+    local main = assert(find(UIParent.children, function(child)
+        return child.title and child.title:GetText() == "libOUS " .. addon.libOUS.version
+    end))
+    local events = assert(find(frames, function(child)
+        return not child:GetParent() and child.events.PLAYER_REGEN_DISABLED and child.events.PLAYER_REGEN_ENABLED
+    end))
+    local keyboard = assert(find(UIParent.children, function(child)
+        return child.strata == "FULLSCREEN" and child.keyboardEnabled and child.events.PLAYER_REGEN_DISABLED
+    end))
+    local mainPoints, mainWidth, mainHeight = main.points, main:GetSize()
+    local values = {}
+    for _, child in ipairs(panel.content.children) do
+        if child.GetValue then values[child] = child:GetValue() end
+    end
+    automatic:SetValue(true)
+    values[automatic] = true
+    combat = true
+    keyboard:Fire("OnEvent", "PLAYER_REGEN_DISABLED")
+    assert(not panel:IsShown() and main:IsShown() and target:IsShown())
+    events:Fire("OnEvent", "PLAYER_REGEN_DISABLED")
+    events:Fire("OnEvent", "PLAYER_REGEN_DISABLED")
+    assert(target:IsTemporarilyCompacted() and target:IsShown() and not main:IsShown() and not panel:IsShown())
+    assert(math.abs(select(4, target:GetPoint(1)) - 260) < 0.011)
+    assert(math.abs(select(5, target:GetPoint(1)) + 130) < 0.011)
+    SlashCmdList.LIBOUSDEMO()
+    assert(not main:IsShown())
+    combat = false
+    events:Fire("OnEvent", "PLAYER_REGEN_ENABLED")
+    assert(not target:IsTemporarilyCompacted() and target.content:IsShown() and panel:IsShown())
+    assert(main:IsShown() and framesPage:IsVisible() and main.points == mainPoints)
+    assert(main:GetWidth() == mainWidth and main:GetHeight() == mainHeight)
+    for child, value in pairs(values) do assert(child:GetValue() == value) end
+
+    -- Repeat with the demo coordinator receiving combat entry before dialog cleanup.
+    combat = true
+    events:Fire("OnEvent", "PLAYER_REGEN_DISABLED")
+    assert(target:IsTemporarilyCompacted() and target:IsShown() and not main:IsShown() and not panel:IsShown())
+    combat = false
+    events:Fire("OnEvent", "PLAYER_REGEN_ENABLED")
+    assert(panel:IsShown() and framesPage:IsVisible() and not target:IsTemporarilyCompacted())
+
+    panel:Dismiss()
+    combat = true
+    events:Fire("OnEvent", "PLAYER_REGEN_DISABLED")
+    assert(not main:IsShown() and target:IsShown() and not target:IsTemporarilyCompacted())
+    combat = false
+    events:Fire("OnEvent", "PLAYER_REGEN_ENABLED")
+    assert(main:IsShown() and not panel:IsShown() and target:IsShown())
+
+    click(launch.parent)
+    target:Hide()
+    combat = true
+    events:Fire("OnEvent", "PLAYER_REGEN_DISABLED")
+    combat = false
+    events:Fire("OnEvent", "PLAYER_REGEN_ENABLED")
+    assert(panel:IsShown() and not target:IsShown())
+    SlashCmdList.LIBOUSDEMO()
+    combat = true
+    events:Fire("OnEvent", "PLAYER_REGEN_DISABLED")
+    combat = false
+    events:Fire("OnEvent", "PLAYER_REGEN_ENABLED")
+    assert(not main:IsShown() and not panel:IsShown() and not target:IsShown())
+    SlashCmdList.LIBOUSDEMO()
+    target:Hide()
+    UIParent.left, UIParent.top = oldLeft, oldTop
+end
+
+local function testCaptureCompactionOffsets()
+    local window = context:CreateWindow({ title = ("Wide title "):rep(10), width = 620, height = 420,
+        management = { temporaryCompaction = true, controls = { minimize = true, close = true } } })
+    assert(select(2, window:GetCompactionOffsets("TOP")) == "hidden")
+    window:Show()
+    window.title:SetWordWrap(true)
+    window.title.GetUnboundedStringWidth = function(title) return title:CanWordWrap() and 630 or 340 end
+    assert(select(2, window:GetCompactionOffsets("INVALID")) == "placement")
+    local screenLeft, screenTop, screenScale = UIParent.left, UIParent.top, UIParent:GetScale()
+    UIParent.left, UIParent.top = 15, 735
+    UIParent:SetScale(0.75)
+    local anchors = { "TOPLEFT", "TOP", "TOPRIGHT", "LEFT", "CENTER", "RIGHT", "BOTTOMLEFT", "BOTTOM", "BOTTOMRIGHT" }
+    for _, ratio in ipairs({ 0.8, 1.25 }) do
+        window:SetScale(ratio)
+        for _, minimized in ipairs({ false, true }) do
+            if minimized then assert(window:Minimize()) end
+            for _, anchor in ipairs(anchors) do
+                for _, position in ipairs({ { 170, -80 }, { -25, 30 }, { 1220, -710 } }) do
+                    window.left = (UIParent.left + position[1]) / ratio
+                    window.top = (UIParent.top + position[2]) / ratio
+                    local points, headerPoints, titlePoints = window.points, window.header.points, window.title.points
+                    local w, h = window:GetSize()
+                    local relative = anchor == "CENTER" and "TOPRIGHT" or anchor
+                    local x, y = window:GetCompactionOffsets(anchor, relative)
+                    assert(type(x) == "number" and type(y) == "number")
+                    assert(window:GetWidth() == w and window:GetHeight() == h and window:GetScale() == ratio)
+                    assert(window.points == points and window.header.points == headerPoints
+                        and window.title.points == titlePoints and not window:IsTemporarilyCompacted())
+                    assert(window:CompactTemporarily({ point = anchor, relativePoint = relative, x = x, y = y }))
+                    local expectedLeft = math.max(0, math.min(1280 - window:GetWidth() * ratio, position[1]))
+                    local expectedTop = math.min(0, math.max(window:GetHeight() * ratio - 720, position[2]))
+                    local _, _, _, actualLeft, actualTop = window:GetPoint(1)
+                    assert(math.abs(actualLeft * ratio - expectedLeft) < 0.001)
+                    assert(math.abs(actualTop * ratio - expectedTop) < 0.001)
+                    assert(window:RestoreTemporaryCompaction() and window:IsMinimized() == minimized)
+                end
+            end
+            if minimized then assert(window:Restore()) end
+        end
+    end
+    window:Hide()
+    UIParent.left, UIParent.top = screenLeft, screenTop
+    UIParent:SetScale(screenScale)
+end
+
 testManagedWindows()
 testCompactTitleWidths()
-print("Enhanced window controls, compact title sizing, geometry, content retention, layering, and demo reuse passed.")
+testTemporaryCompaction()
+testCaptureCompactionOffsets()
+print("Enhanced windows, temporary compaction, position capture, recovery and demo lifecycle passed.")
 testBrokerBars()
 print("Broker bar data, alignment, reuse, movement, late LDB subscriptions and demo regressions passed.")
 testMinimapBackends()

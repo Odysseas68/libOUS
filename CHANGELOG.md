@@ -2,6 +2,8 @@
 
 ## 0.0.1
 
+- Revision 6 adds opt-in temporary compaction for eligible managed windows. Forever accepted manual positioning, automatic position capture, and manual state restoration in Tasks 14B and 14B.1. Task 14B.2 passed all 13 final combat checks with no reported Lua errors or blocked actions. Retail runtime validation of revision 6 is pending. [Compaction API](Documentation/API.md#temporary-window-compaction)
+- Revision 5 adds an optional 10-unit Grip thumb alongside Midnight Gold's default 4-unit Slim thumb. The demo's main scroll panes use Grip with a 32-unit fixed length and 0.20-second wheel easing. Tasks 14A and 14A.1 passed all 19 Forever checks.
 - Closed the revision 4 milestone with 38 accepted features on Forever. The OUS3 consumer integration from Tasks 13A.4 and 13A.5 passed all 17 Forever checks with no reported Lua errors or blocked actions. Retail runtime testing of revision 4 is pending. [Revision 4 acceptance](Documentation/Integration.md#revision-4-acceptance)
 - Established the LibStub registration revision policy and set `libOUS-1.0` to revision 4 while keeping public version 0.0.1. [Revision policy](Documentation/Integration.md#registration-revision-policy)
 - Added an optional Responsive Grid and a resizable Layout demo with cards, consumer frames, and scroll extent updates. Fixed the footerless window content anchor that left the demo blank. Tasks 12S and 12S.1 passed Forever runtime testing. [Grid API](Documentation/API.md#responsive-grid)

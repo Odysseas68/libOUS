@@ -1,6 +1,7 @@
--- Run from the project root: lua5.1 Tests/RegistrationRevision.lua <extracted 82a362b checkout>
+-- Run from the project root: lua5.1 Tests/RegistrationRevision.lua <extracted revision 1 milestone>
 local milestone = assert(arg[1], "Pass the root of the extracted initial feature milestone")
 local major = "libOUS-1.0"
+local currentRevision = 6
 
 local function sandbox()
     local env = setmetatable({ strmatch = string.match }, { __index = _G })
@@ -43,8 +44,8 @@ local registry, methods = first.themes, getmetatable(custom).__index
 first.windowSerial = 7
 
 assert(loadRuntime(env, ".", "ExampleHost") == first)
-checkActive(env, first, 4, embedded, default)
-checkActive(env, first, 4, embedded, custom)
+checkActive(env, first, currentRevision, embedded, default)
+checkActive(env, first, currentRevision, embedded, custom)
 assert(first.themes == registry and first.windowSerial == 7 and first:GetTheme("Custom") == customTheme)
 assert(getmetatable(custom).__index == methods and custom:GetTheme() == customTheme)
 assert(custom:ResolveMedia("customAsset") == "CustomAsset.tga" and custom:ResolveMedia("buttonSurface") == 123)
@@ -55,9 +56,9 @@ local latest = assert(loadRuntime(env, ".", "libOUS"))
 local context = latest:CreateContext("default")
 local theme, createGrid = context:GetTheme(), context.CreateResponsiveGrid
 assert(loadRuntime(env, milestone, "OldEmbed") == nil)
-checkActive(env, latest, 4, standalone, context)
+checkActive(env, latest, currentRevision, standalone, context)
 assert(loadRuntime(env, ".", "EqualEmbed") == nil)
-checkActive(env, latest, 4, standalone, context)
+checkActive(env, latest, currentRevision, standalone, context)
 assert(context:GetTheme() == theme and context.CreateResponsiveGrid == createGrid)
 
 print("LibStub upgrades, older and equal revision rejection, media roots, context and theme retention passed.")

@@ -1,6 +1,6 @@
 local lib = LibStub("libOUS-1.0")
 local UI = lib:CreateContext("libOUS_Demo", { theme = "MidnightGold" })
-local window
+local window, suspendCompactionDemo
 
 local pages = {
     { id = "Dashboard", text = "Dashboard" },
@@ -44,9 +44,10 @@ local modules = {
     { "Toolbox", "Quick access to utility actions" },
 }
 
-local function demoScroll(options)
+local function demoScroll(options, thumbStyle)
     options.smoothScroll = true
-    options.scrollBar = { thumbMode = "fixed", thumbSize = 28 }
+    options.scrollDuration = 0.20
+    options.scrollBar = { thumbStyle = thumbStyle or "grip", thumbMode = "fixed", thumbSize = 32 }
     return options
 end
 
@@ -1064,13 +1065,18 @@ local function addLayoutExamples(content, add, _, relayout, page)
     }))
     scrollValue:SetPoint("TOPLEFT", bar, "TOPRIGHT", 8, 0)
     add(UI:CreateButton(content, {
-        text = "Open scroll container", width = 212,
-        onClick = openExampleDialog("Scroll container", 280, function(body)
-            local view = UI:CreateScrollContainer(body, demoScroll({ width = 340, height = 170, contentHeight = 360 }))
-            view:SetPoint("TOPLEFT")
-            for index = 1, 15 do
-                local row = UI:CreateLabel(view.content, { text = "Simulated row " .. index })
-                row:SetPoint("TOPLEFT", view.content, "TOPLEFT", 0, -(index - 1) * 24)
+        text = "Compare scrollbar styles", width = 212,
+        onClick = openExampleDialog("Scrollbar styles", 280, function(body)
+            for index, name in ipairs({ "Slim", "Grip" }) do
+                local heading = UI:CreateLabel(body, { text = name, style = "heading", width = 166 })
+                heading:SetPoint("TOPLEFT", body, "TOPLEFT", (index - 1) * 182, 0)
+                local view = UI:CreateScrollContainer(body,
+                    demoScroll({ width = 166, height = 145, contentHeight = 360 }, name:lower()))
+                view:SetPoint("TOPLEFT", heading, "BOTTOMLEFT", 0, -6)
+                for rowIndex = 1, 15 do
+                    local row = UI:CreateLabel(view.content, { text = "Simulated row " .. rowIndex, width = 138 })
+                    row:SetPoint("TOPLEFT", view.content, "TOPLEFT", 0, -(rowIndex - 1) * 24)
+                end
             end
         end),
     }))
@@ -1161,7 +1167,7 @@ local function addMinimapExamples(content, add)
     add(status)
 end
 
-local function createManagedWindowExample(owner)
+local function createManagedWindowExample(owner, temporaryDemo)
     local status
     local function describe(frame)
         local mode = frame:IsMinimized() and "Minimized" or frame:IsMaximized() and "Maximized" or "Normal"
@@ -1169,10 +1175,13 @@ local function createManagedWindowExample(owner)
             .. (frame:IsPinned() and " | Pinned" or " | Unpinned"))
     end
     local frame = UI:CreateWindow({
-        title = "Enhanced Window Management", width = 620, height = 420, footerHeight = 32,
+        title = temporaryDemo and "Compaction test window" or "Enhanced Window Management",
+        position = temporaryDemo and { point = "RIGHT", x = -24 } or { relativeTo = UIParent, x = 28, y = -24 },
+        width = 620, height = 420, footerHeight = 32,
         minWidth = 490, minHeight = 260, maxWidth = 1220, maxHeight = 900,
-        position = { relativeTo = UIParent, x = 28, y = -24 }, resizable = true,
+        resizable = true,
         management = {
+            temporaryCompaction = temporaryDemo,
             controls = { lock = true, pin = true, minimize = true, maximize = true },
             doubleClickMinimize = true,
             onStateChanged = describe,
@@ -1211,8 +1220,90 @@ local function createManagedWindowExample(owner)
     status = UI:CreateLabel(frame.footer, { width = 222, style = "secondary" })
     status:SetPoint("LEFT", resetSize, "RIGHT", 10, 0)
     describe(frame)
-    owner:HookScript("OnHide", function() frame:Hide() end)
+    if not temporaryDemo then owner:HookScript("OnHide", function() frame:Hide() end) end
     return frame
+end
+
+local function createTemporaryCompactionExample(owner)
+    local target = createManagedWindowExample(owner, true)
+    local dismissedForCombat
+    local panel = UI:CreateDialog(owner, {
+        title = "Temporary compaction", width = 370, height = 322, modal = false,
+        position = { point = "LEFT", relativeTo = UIParent, x = 24 }, actions = {{ text = "Close" }},
+        onDismiss = function(_, reason) dismissedForCombat = reason == "combat" end,
+    })
+    local body = panel.content
+    local anchor = UI:CreateAnchorSelector(body, { value = "TOPRIGHT", showLabel = true })
+    anchor:SetPoint("TOPLEFT")
+    local offsetLimit = math.max(16384, math.ceil(UIParent:GetWidth()), math.ceil(UIParent:GetHeight()))
+    local x = UI:CreateNumericStepper(body, {
+        width = 138, min = -offsetLimit, max = offsetLimit, step = 0.01, decimalPrecision = 2, value = -24,
+    })
+    x:SetPoint("TOPLEFT", body, "TOPLEFT", 164, -16)
+    UI:CreateLabel(body, { text = "X offset", width = 138, style = "secondary" })
+        :SetPoint("BOTTOMLEFT", x, "TOPLEFT")
+    local y = UI:CreateNumericStepper(body, {
+        width = 138, min = -offsetLimit, max = offsetLimit, step = 0.01, decimalPrecision = 2, value = -24,
+    })
+    y:SetPoint("TOPLEFT", body, "TOPLEFT", 164, -68)
+    UI:CreateLabel(body, { text = "Y offset", width = 138, style = "secondary" })
+        :SetPoint("BOTTOMLEFT", y, "TOPLEFT")
+    local automatic = UI:CreateSwitch(body, { value = false })
+    automatic:SetPoint("TOPLEFT", body, "TOPLEFT", 0, -117)
+    UI:CreateLabel(body, { text = "Compact on combat entry", width = 225 })
+        :SetPoint("LEFT", automatic, "RIGHT", 8, 0)
+    local status = UI:CreateLabel(body, {
+        width = 320, text = "Use the target window's title-bar controls to set its state.",
+    })
+    status:SetPoint("TOPLEFT", body, "TOPLEFT", 0, -185)
+    UI:CreateButton(body, { text = "Use current window position", width = 242, onClick = function()
+        local offsetX, offsetY = target:GetCompactionOffsets(anchor:GetValue())
+        if offsetX == nil then
+            status:SetText("Position capture: " .. offsetY)
+            return
+        end
+        x:SetValue(offsetX)
+        y:SetValue(offsetY)
+        status:SetText("Captured the target window's position.")
+    end }):SetPoint("TOPLEFT", body, "TOPLEFT", 0, -148)
+    local function compact()
+        local ok, reason = target:CompactTemporarily({ point = anchor:GetValue(), x = x:GetValue(), y = y:GetValue() })
+        status:SetText(ok and "Target compacted." or "Compaction: " .. reason)
+        return ok
+    end
+    local function restore()
+        local ok, reason = target:RestoreTemporaryCompaction()
+        status:SetText(ok and "Target restored." or "Restoration: " .. reason)
+        return ok
+    end
+    local action = UI:CreateButton(panel.footer, { text = "Compact", width = 92, onClick = compact })
+    action:SetPoint("LEFT")
+    UI:CreateButton(panel.footer, { text = "Restore", width = 92, onClick = restore })
+        :SetPoint("LEFT", action, "RIGHT", 6, 0)
+
+    local restoreAfterCombat
+    local function restoreCombatTarget()
+        if restoreAfterCombat then
+            restore()
+            restoreAfterCombat = target:IsTemporarilyCompacted()
+        end
+    end
+    local function reopenPanel() panel:Show() end
+    suspendCompactionDemo = function()
+        -- The dialog's Escape handler can dismiss it before the demo receives combat entry.
+        local wasOpen = panel:IsShown() or dismissedForCombat
+        if wasOpen and target:IsShown() and automatic:GetValue() and not target:IsTemporarilyCompacted() then
+            compact()
+            restoreAfterCombat = target:IsTemporarilyCompacted()
+        end
+        panel:Dismiss("demo-combat")
+        dismissedForCombat = false
+        return restoreCombatTarget, wasOpen and reopenPanel or nil
+    end
+    return function()
+        target:Show()
+        panel:Show()
+    end
 end
 
 local function addFrameExamples(content, add, _, _, page)
@@ -1250,6 +1341,11 @@ local function addFrameExamples(content, add, _, _, page)
         titleIndex = titleIndex % #titles + 1
         managed.title:SetText(titles[titleIndex])
         managed:Show()
+    end }))
+    local openCompaction
+    add(UI:CreateButton(content, { text = "Temporary compaction", width = 246, onClick = function()
+        if not openCompaction then openCompaction = createTemporaryCompactionExample(page) end
+        openCompaction()
     end }))
     add(UI:CreateLabel(content, { text = "Hover over the emblem to animate it.", width = 300 }))
     add(UI:CreateEmblem(content, { size = 56 }))
@@ -2003,8 +2099,29 @@ local function createDemoWindow()
     return frame
 end
 
+local combatEvents = CreateFrame("Frame")
+combatEvents:RegisterEvent("PLAYER_REGEN_DISABLED")
+combatEvents:RegisterEvent("PLAYER_REGEN_ENABLED")
+local suspended, reopenWindow, restoreTarget, reopenPanel
+combatEvents:SetScript("OnEvent", function(_, event)
+    if event == "PLAYER_REGEN_DISABLED" then
+        if suspended then return end
+        suspended = true
+        reopenWindow = window and window:IsShown()
+        if suspendCompactionDemo then restoreTarget, reopenPanel = suspendCompactionDemo() end
+        if reopenWindow then window:Hide() end
+    elseif suspended then
+        suspended = false
+        if restoreTarget then restoreTarget() end
+        if reopenWindow then window:Show() end
+        if reopenPanel then reopenPanel() end
+        reopenWindow, restoreTarget, reopenPanel = nil, nil, nil
+    end
+end)
+
 SLASH_LIBOUSDEMO1 = "/libousdemo"
 SlashCmdList.LIBOUSDEMO = function()
+    if InCombatLockdown() then return end
     if not window then window = createDemoWindow() end
     if window:IsShown() then
         window:Hide()

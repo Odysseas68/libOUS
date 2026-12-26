@@ -11,8 +11,14 @@ function lib.contextMethods.CreateScrollBar(context, parent, options)
     options = options or {}
     local theme, default = context:GetTheme(), lib:GetTheme()
     local style = overlay(overlay(overlay({}, default.scrollBar), theme.scrollBar), options.style)
+    local thumbStyle = options.thumbStyle or style.thumbStyle
+    assert(thumbStyle == "slim" or thumbStyle == "grip", "Invalid ScrollBar thumb style")
+    local thumbWidth = options.style and options.style.thumbWidth
+        or (thumbStyle == "grip" and style.gripThumbWidth or style.thumbWidth)
     local colors = overlay(overlay(overlay({}, default.colors), theme.colors), options.colors)
-    local corner = context:ResolveMedia("scrollCorner", options.media and options.media.scrollCorner)
+    local media = options.media or {}
+    local corner = context:ResolveMedia("scrollCorner", media.scrollCorner)
+    local gripPath = thumbStyle == "grip" and context:ResolveMedia("scrollGrip", media.scrollGrip)
     local minimum, maximum = options.min or 0, options.max or 100
     local step = options.step or style.step
     assert(minimum <= maximum, "ScrollBar minimum must not exceed its maximum")
@@ -44,8 +50,14 @@ function lib.contextMethods.CreateScrollBar(context, parent, options)
     local thumb = CreateFrame("Frame", nil, slider)
     thumb:SetFrameLevel(track:GetFrameLevel() + 1)
     thumb:SetPoint("CENTER", nativeThumb, "CENTER")
-    local thumbRadius = style.thumbWidth / 2
+    local thumbRadius = thumbWidth / 2
     local tintThumb, sizeThumbCorners = lib.PaintSurface(thumb, corner, thumbRadius, 0, colors[style.thumb], -1)
+    local grip
+    if gripPath and style.gripWidth > 0 and style.gripHeight > 0 then
+        grip = thumb:CreateTexture(nil, "OVERLAY")
+        grip:SetTexture(gripPath)
+        grip:SetPoint("CENTER", thumb, "CENTER")
+    end
 
     local thumbSize = options.thumbSize or style.thumbSize
     local minThumbSize = options.minThumbSize or style.minThumbSize
@@ -70,9 +82,13 @@ function lib.contextMethods.CreateScrollBar(context, parent, options)
         if nativeThumb:GetWidth() ~= width or nativeThumb:GetHeight() ~= length then
             nativeThumb:SetSize(width, length)
         end
-        thumb:SetSize(style.thumbWidth, length)
+        thumb:SetSize(thumbWidth, length)
         if sizeThumbCorners then sizeThumbCorners(math.min(thumbRadius, length / 2)) end
         if sizeTrackCorners then sizeTrackCorners(math.min(trackRadius, height / 2)) end
+        if grip then
+            local scale = math.min(1, thumbWidth * 0.75 / style.gripWidth, length * 0.5 / style.gripHeight)
+            grip:SetSize(style.gripWidth * scale, style.gripHeight * scale)
+        end
     end
 
     local function refresh()
@@ -82,6 +98,11 @@ function lib.contextMethods.CreateScrollBar(context, parent, options)
         local key = not active and style.disabledThumb
             or pressed and style.pressedThumb or hovered and style.hoverThumb or style.thumb
         tintThumb(colors[key])
+        if grip then
+            local ink = colors[not active and style.disabledGrip
+                or pressed and style.pressedGrip or hovered and style.hoverGrip or style.grip]
+            grip:SetVertexColor(ink.r, ink.g, ink.b, (ink.a or 1) * style.gripOpacity)
+        end
     end
 
     local writing, lastValue = false, slider:GetValue()

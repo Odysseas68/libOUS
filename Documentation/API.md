@@ -1,6 +1,6 @@
 # libOUS public API
 
-This reference covers libOUS 0.0.1, registered as `libOUS-1.0` with LibStub revision 4. See [Integration](Integration.md) for loading and [Theme development](ThemeDevelopment.md) for supported style fields and the Midnight Gold defaults.
+This reference covers libOUS 0.0.1, registered as `libOUS-1.0` with LibStub revision 6. See [Integration](Integration.md) for loading and [Theme development](ThemeDevelopment.md) for supported style fields and the Midnight Gold defaults.
 
 ## Conventions
 
@@ -68,6 +68,7 @@ Use texture paths or file IDs for `icon` and `activeIcon`, or supply the named w
 | `controlIconSize` | 16 UI units. Individual `iconSize` overrides the shared size. Icons are limited to the shorter button dimension. |
 | `minimizedWidth`, `minimizedHeight`, `minimizedEmblemSize` | Midnight Gold uses 360 UI units as the automatic width floor, 40 for height, and 24 for the compact emblem. Use 0 for `minimizedEmblemSize` to omit the emblem. An explicit `management.minimizedWidth` requests a fixed width, subject to the chrome minimum and available screen width. |
 | `doubleClickMinimize` | Off. Enable it for two nearby left clicks on open header space. Interactive controls and header dragging keep their input. |
+| `temporaryCompaction` | Off. Set it to `true` for the optional temporary compaction operations on an eligible standalone window. |
 | `screenMargin` | 24 UI units on each side when maximized. Maximization uses centered UIParent geometry, respects configured maxima, and can reduce margins to leave room for the title bar. Available screen space takes precedence if smaller than the normal resize minimum. |
 | `onStateChanged` | Optional `(window, state, value)` callback. State names are `minimized`, `maximized`, `locked` and `pinned`. Controls and header double-click notify on changes. Public setters are silent unless passed `true` for `notify`. |
 
@@ -83,6 +84,29 @@ Without an explicit width, the compact bar measures the rendered title and adds 
 | `ResetPosition()`, `ResetSize()` | Restore the construction anchor or initial effective dimensions. During maximization, the reset updates the saved normal geometry. During minimization, position reset moves the bar back to the default anchor and size reset updates the saved normal dimensions. |
 
 Operations return `true` on success or `false, reason` for unchanged, combat, protected-frame, or pin strata restrictions. Queries return booleans. Geometry resets leave state flags alone. Minimizing does not call `onHide`. Close, Escape, and native hide keep their normal behavior. Managed windows retain session geometry and state when reopened. These options apply to `CreateWindow`. Modal dialogs keep their existing behavior.
+
+#### Temporary window compaction
+
+| Window method | Behavior |
+| --- | --- |
+| `CompactTemporarily([placement])` | Snapshot the current window and show its compact title bar. `placement.point` defaults to `"TOP"`, `relativePoint` defaults to `point`, and `x` and `y` default to zero. Both points accept the nine standard WoW anchors. Offsets are in `UIParent` units. Placement is clamped using the window's effective scale. |
+| `GetCompactionOffsets(point[, relativePoint])` | Returns `x, y` in `UIParent` units for the specified anchor pair. `relativePoint` defaults to `point`. The calculation keeps the visible title bar's upper-left position when possible and clamps the projected compact bar to the screen. It measures the compact title in expanded windows and uses the existing bar dimensions when minimized. It changes no geometry or saved settings. On failure it returns `nil, reason` (`busy`, `unsupported`, `protected`, `hidden`, `placement`, or `screen`). |
+| `RestoreTemporaryCompaction()` | Restore the saved anchors, dimensions, scale, and visibility outside combat. The normal window restore geometry and minimized, maximized, locked, and pinned flags are preserved. |
+| `IsTemporarilyCompacted()` | Returns whether a temporary snapshot is active, including when a failed transition still needs recovery. Ordinary window state queries continue to report the original management flags. |
+
+While compacted, the window suspends its close button, Escape dismissal, title-bar management, dragging, and resizing. Custom header child frames, content and footer are hidden. The same widgets, selections, and scroll frames are restored. Owned dropdowns and context menus are dismissed and hidden input releases focus. The temporary methods do not emit `onStateChanged`. Ordinary management operations return `false, "compacted"` during the suspension.
+
+The two transitions return `true` on success or `false, reason`. `unsupported` covers missing opt-in, a parent other than `UIParent`, or combat entry with anchors outside `UIParent`. `protected` covers a protected, forbidden, or otherwise nonmutable window or descendant. `hidden`, `placement`, and `screen` indicate an invisible target, invalid placement, or unusable geometry. `unchanged` covers repeat compaction or restoration without a snapshot. `busy` rejects reentry. `combat` defers restoration. `compact-failed` or `restore-failed` indicate a native or script error. If a snapshot remains active after a failure, retry restoration outside combat once the window is eligible.
+
+Use only a consumer-owned, unprotected window with ordinary configuration widgets. Keep secure frames and protected anchor dependencies outside the window. Consumer OnShow and OnHide hooks must respect combat restrictions. Keep native geometry and control state stable during compaction. The consumer owns event registration, restoration timing and persistence. [Integration example](Integration.md#temporary-window-compaction)
+
+```lua
+local point = "TOPRIGHT"
+local x, y = window:GetCompactionOffsets(point)
+if x ~= nil then
+    window:CompactTemporarily({ point = point, x = x, y = y })
+end
+```
 
 ### `UI:CreateEmblem([parent], [options]) → frame or nil`
 
@@ -276,8 +300,9 @@ check:SetValue(true)
 
 ### `UI:CreateScrollBar([parent], [options]) → bar`
 
-Creates an unanchored vertical bar for a consumer-managed value or scroll offset. `width` and `height` default to the theme (18 × 180), `min` to 0, `max` to 100, `value` to min, and `step` to the theme (1). Bounds must be ordered. A step of 0 enables continuous movement. `enabled` defaults to true. Appearance options are `style`, `colors` and `media.scrollCorner`.
+Creates an unanchored vertical bar for a consumer-managed value or scroll offset. `width` and `height` default to the theme (18 × 180), `min` to 0, `max` to 100, `value` to min, and `step` to the theme (1). Bounds must be ordered. A step of 0 enables continuous movement. `enabled` defaults to true. Appearance options are `style`, `colors`, `media.scrollCorner` for the rounded surfaces, and `media.scrollGrip` for the tintable grip texture. Pass `false` for `media.scrollGrip` to omit the grip.
 
+- Set `thumbStyle = "slim"` or `thumbStyle = "grip"` to override the selected theme's `scrollBar.thumbStyle`. Midnight Gold defaults to Slim, a 4-unit thumb. Grip uses a 10-unit thumb with three centered lines. Both use a 4-unit track and an 18-unit interaction area by default. `style.trackWidth` and `style.thumbWidth` override the art widths in either style. `style.gripWidth`, `style.gripHeight`, and `style.gripOpacity` control the Grip detail. The centered detail scales down uniformly to fit narrower or shorter thumbs.
 - `thumbMode` accepts `"fixed"` or `"proportional"`. With no explicit or themed mode, a supplied `visibleFraction` selects proportional behavior. Otherwise the standalone bar uses its fixed size. Proportional mode without a fraction starts at 1. `thumbSize`, `minThumbSize` and `maxThumbSize` are lengths (theme defaults 32, 18 and unbounded). A short track can reduce the thumb below its minimum.
 - Use `GetValue()`, `SetValue(value, notify)`, `GetRange() → min, max`, `SetRange(min, max)`, `SetStep(step)`, `SetEnabled(enabled)`, `IsEnabled()` and `GetThumbMode()`. `SetThumbSize(length)` and `SetVisibleFraction(fraction)` switch modes. The fraction clamps to 0–1. Range changes clamp the value silently.
 - `onValueChanged(bar, value)` receives an effective user change or a notifying setter. Optional `onMouseDown(bar)` receives an enabled left-button press and `onMouseWheel(bar, delta)` enables wheel delivery. Normal, hover, pressed and disabled thumb states are themed. A bar without usable travel becomes noninteractive and clears transient press state on hide.
@@ -286,7 +311,7 @@ Creates an unanchored vertical bar for a consumer-managed value or scroll offset
 
 Returns `viewport`, `content`, and `scrollBar` fields. Put controls in `content` and adjust its height as needed. Options are `width`, `height`, `gap`, `scrollStep`, `smoothScroll`, `scrollDuration` (theme defaults 240 × 300, 4, 48, false and 0.16 s), `contentHeight` (minimum 1), `enabled` (true), `hideWhenFits` (false), and `scrollBar` (bar options table). The container owns the bar value, range, step and input handlers. It uses proportional thumbs by default.
 
-Use `GetScroll() → offset`, `GetScrollRange() → maximumOffset`, `SetScroll(offset)`, `SetScrollStep(step)`, `SetContentHeight(height)`, `SetEnabled(enabled)`, and `IsEnabled()`. The gutter stays reserved when the bar is hidden. Native clipping and range changes drive the viewport. Smooth wheel motion accumulates toward a destination. Reversing starts from the displayed offset. A direct scroll, range change, thumb interaction, disable or hide interrupts wheel animation. The demo sets fixed 28-unit thumbs and 0.16-second wheel easing.
+Use `GetScroll() → offset`, `GetScrollRange() → maximumOffset`, `SetScroll(offset)`, `SetScrollStep(step)`, `SetContentHeight(height)`, `SetEnabled(enabled)`, and `IsEnabled()`. The gutter stays reserved when the bar is hidden. Native clipping and range changes drive the viewport. Both thumb styles support smooth wheel motion, which accumulates toward a destination. Reversing starts from the displayed offset. A direct scroll, range change, thumb interaction, disable or hide interrupts wheel animation. Pass `scrollBar = { thumbStyle = "grip" }` to opt in on a container. The demo's shared scroll preset uses Grip, fixed 32-unit thumbs, and 0.20-second wheel easing. Compare both styles under **Components → Layout → Compare scrollbar styles**.
 
 ```lua
 local pane = UI:CreateScrollContainer(window.content, {

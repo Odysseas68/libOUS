@@ -196,6 +196,10 @@ Forever accepted Responsive Grid and the Task 12S.1 footerless window content fi
 
 The libOUS 0.0.1 revision 4 baseline has 38 accepted features on Forever. It includes the Task 12T registration policy and the accepted OUS3 integration from Tasks 13A.4 and 13A.5. Retail runtime testing of this revision is pending. [Revision 4 acceptance](Integration.md#revision-4-acceptance)
 
+## Task 14C — Revision 6 closeout
+
+Forever passed all 19 checks for Slim and Grip scrollbars and accepted manual temporary compaction, automatic placement capture, and manual state restoration. The demo's final combat lifecycle passed all 13 Forever checks. No Lua errors or blocked actions were reported. Retail runtime validation of revision 6 remains pending. Combat suspension remains an opt-in consumer policy. [Revision 6 acceptance](Integration.md#revision-6-acceptance)
+
 ## Development and validation
 
 - Implement incrementally and prioritize demonstrated consumer requirements. Use the existing API and theme contracts as the baseline for each change.

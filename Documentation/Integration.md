@@ -16,7 +16,7 @@ The shared manifest loads LibStub, initialization, the theme and media registrie
 
 ### Registration revision policy
 
-The active runtime registers `libOUS-1.0` at revision **4**. The registration revision is LibStub's numeric minor and is independent of the public version `0.0.1`.
+The current runtime registers `libOUS-1.0` at revision **6**. The registration revision is LibStub's numeric minor and is independent of the public version `0.0.1`.
 
 | Revision | Runtime milestone |
 | --- | --- |
@@ -24,6 +24,8 @@ The active runtime registers `libOUS-1.0` at revision **4**. The registration re
 | 2 | Task 12Q.2 dynamic minimized window sizing. |
 | 3 | Task 12S Responsive Grid. |
 | 4 | Task 12S.1 footerless window content fix. |
+| 5 | Tasks 14A and 14A.1 Slim and Grip scrollbar styles, accepted on Forever (19/19 checks). |
+| 6 | Tasks 14B through 14B.2 temporary window compaction, position capture and demo combat lifecycle, accepted on Forever. |
 
 - Increment the revision for runtime implementation changes, new features, public API changes, bug fixes, and runtime theme or media changes. Documentation, demo-only changes and development tooling require no increment.
 - Consumer synchronization preserves the upstream revision. Each distributed revision identifies one runtime implementation. Never reuse a distributed revision for a different runtime.
@@ -75,6 +77,14 @@ Opt in on a standalone `CreateWindow` and retain the frame across reopenings. Fo
 Set the default `position`, `width` and `height` in the constructor for the reset actions. If you persist position or dimensions, save normal geometry in your own addon settings. Pinned windows and their dropdowns and context menus use `FULLSCREEN` below libOUS dialogs at `FULLSCREEN_DIALOG`. Opening a modal dismisses open dropdowns, context menus and window-control tooltips so modal content can take focus.
 
 In the demo, open **Components → Frames → Enhanced Window Management** and minimize the example window. Use **Cycle managed window title** in the Frames page to switch between the short title, **Odysseus Utility Suite**, and a deliberately overlong title while the bar stays minimized. Check the single-line title, screen-width cap, and movement and restoration with the bar resized.
+
+### Temporary window compaction
+
+Set `management.temporaryCompaction = true` on a standalone `UI:CreateWindow`. To suspend an eligible visible window during combat, call `window:CompactTemporarily({ point = "TOPRIGHT", x = -24, y = -24 })` from the consumer's `PLAYER_REGEN_DISABLED` handler. On `PLAYER_REGEN_ENABLED`, call `window:RestoreTemporaryCompaction()` if the consumer initiated the transition and `window:IsTemporarilyCompacted()` is true. Check both return values and retain responsibility for retrying recovery after a failure. The **Components → Frames → Temporary compaction** demo provides manual controls and an opt-in combat example. [API and failure reasons](API.md#temporary-window-compaction)
+
+Use `window:GetCompactionOffsets(point)` to calculate placement from a visible target's current position. The demo's **Use current window position** button puts the target's offsets in the X and Y steppers, rounded to hundredths of a UI unit. Consumers choose whether to save the returned offsets.
+
+During combat the demo hides its main window and keeps the separate compaction target available. After combat it restores the target if the demo compacted it automatically, reopens the main window on its previous page, and reopens the control dialog only if it was open before combat. The dialog keeps its session settings. Other consumers choose their own lifecycle.
 
 ## Minimal addon
 
@@ -142,6 +152,14 @@ grid:SetPoint("TOPRIGHT", scroll.content, "TOPRIGHT")
 grid:AddChild(UI:CreateCard(grid, { title = "Overview" }))
 scroll:SetContentHeight(grid:GetContentHeight())
 ```
+
+## Revision 6 acceptance
+
+- **Tasks 14A and 14A.1:** Forever passed all 19 scrollbar checks for the Slim and Grip styles.
+- **Tasks 14B and 14B.1:** Forever accepted manual positioning, automatic position capture, and manual state restoration.
+- **Task 14B.2:** Forever passed all 13 final combat checks. The demo hides the main window, keeps the target independent, and restores the target and previously open windows after combat. The operator reported no Lua errors or blocked actions across the accepted checks.
+
+Retail runtime validation of revision 6 is pending.
 
 ## Revision 4 acceptance
 
