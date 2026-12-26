@@ -101,6 +101,35 @@ local function traceNative(trace, event, method, frame, ...)
     if not ok then error(issue, 0) end
 end
 
+local function normalizeResizeAnchor(frame, trace)
+    trace("resize.normalize.before")
+    local left, top = frame:GetLeft(), frame:GetTop()
+    local screenLeft, screenTop = UIParent:GetLeft(), UIParent:GetTop()
+    local frameScale, screenScale = frame:GetEffectiveScale(), UIParent:GetEffectiveScale()
+    if not (left and top and screenLeft and screenTop and frameScale > 0 and screenScale > 0) then
+        trace("resize.normalize.rejected", "unresolved screen geometry")
+        return false
+    end
+    local ratio = frameScale / screenScale
+    local width, height = frame:GetSize()
+    local point, relativeTo, relativePoint, x, y = frame:GetPoint(1)
+    frame:ClearAllPoints()
+    frame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", left - screenLeft / ratio, top - screenTop / ratio)
+    local newLeft, newTop = frame:GetLeft(), frame:GetTop()
+    local newWidth, newHeight = frame:GetSize()
+    -- Account for floating-point roundoff when comparing the resolved rectangle.
+    if newLeft and newTop and math.abs(newLeft - left) < 0.01 and math.abs(newTop - top) < 0.01
+        and math.abs(newWidth - width) < 0.01 and math.abs(newHeight - height) < 0.01 then
+        trace("resize.normalize.after", "geometry preserved")
+        return true
+    end
+    trace("resize.normalize.after", "geometry changed; resize skipped")
+    frame:ClearAllPoints()
+    frame:SetPoint(point, relativeTo, relativePoint, x, y)
+    trace("resize.normalize.rollback", "restored original anchor")
+    return false
+end
+
 local function createResizeGrip(frame, style, colors, path, canResize)
     local grip = CreateFrame("Frame", nil, frame)
     grip:SetSize(style.resizeGripSize, style.resizeGripSize)
@@ -139,7 +168,11 @@ local function createResizeGrip(frame, style, colors, path, canResize)
     end
     grip:SetScript("OnDragStart", function()
         trace("grip.drag-start")
-        if sizing or InCombatLockdown() or frame:IsProtected() or (canResize and not canResize()) then return end
+        if sizing or InCombatLockdown() or (frame.IsForbidden and frame:IsForbidden()) or frame:IsProtected()
+            or (canResize and not canResize()) then return end
+        if frame:GetParent() == UIParent and frame:GetNumPoints() == 1 then
+            if not normalizeResizeAnchor(frame, trace) then return end
+        end
         native("native.start", frame.StartSizing, "BOTTOMRIGHT")
         sizing = true
         grip:RegisterEvent("PLAYER_REGEN_DISABLED")

@@ -33,7 +33,9 @@ local function createTrace(target)
         local anchors, bounds = {}, {}
         for index = 1, target:GetNumPoints() do
             local point, parent, relative, dx, dy = target:GetPoint(index)
-            anchors[index] = ("%s/%s/%s(%s,%s)"):format(point, parent == UIParent and "UIParent" or "other",
+            local relativeFrame = parent == UIParent and "UIParent"
+                or parent and ((parent.GetName and parent:GetName()) or tostring(parent)) or "nil"
+            anchors[index] = ("%s/%s/%s(%s,%s)"):format(point, relativeFrame,
                 relative or "?", number(dx), number(dy))
         end
         if target.GetResizeBounds then

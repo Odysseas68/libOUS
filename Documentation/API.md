@@ -1,6 +1,6 @@
 # libOUS public API
 
-This reference covers libOUS 0.0.1, registered as `libOUS-1.0` with LibStub revision 7. See [Integration](Integration.md) for loading and [Theme development](ThemeDevelopment.md) for supported style fields and the Midnight Gold defaults.
+This reference covers libOUS 0.0.1, registered as `libOUS-1.0` with LibStub revision 8. See [Integration](Integration.md) for loading and [Theme development](ThemeDevelopment.md) for supported style fields and the Midnight Gold defaults.
 
 ## Conventions
 
@@ -55,6 +55,8 @@ Creates a screen-clamped window with themed chrome. The frame exposes `header`, 
 | `onHide` | Optional `onHide(window)` callback on the native hide notification. |
 
 The window uses dialog strata and, by default, participates in the client's Escape handling. Standalone windows and dialogs support left-button dragging from their headers and unused backgrounds. Interactive controls, including the hover emblem, retain their own input. Movement is clamped to the screen, stops on release, hide or combat entry, and cannot start in combat or on protected frames. The frame retains its anchor for the current session. Set `movable = false` to disable dragging. Consumers own persisted positions and can restore them with the existing position options. Embedded widgets, tooltips, dropdown popups and context menus keep their normal anchors. The close button and optional resize grip retain their themed interaction states.
+
+For a standalone resizable window parented to `UIParent` with a single anchor, the grip normalizes that anchor to a screen-relative `TOPLEFT` before native sizing. The window keeps its resolved position and dimensions at its current scale. If the geometry check fails, the grip restores the original anchor and skips that resize attempt. Embedded windows and multi-anchor layouts retain their existing resize path.
 
 #### Enhanced window management
 

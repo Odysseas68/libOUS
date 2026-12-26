@@ -288,6 +288,7 @@ function Widget:GetUnboundedStringWidthForText(text) return self.font and #text 
 
 UIParent = CreateFrame("Frame")
 UIParent:SetSize(1280, 720)
+UIParent.left = 0
 UIParent.left, UIParent.right = 0, 1280
 UISpecialFrames, SlashCmdList = {}, {}
 C_UIFileAsset = { IsKnownFile = function(path) return path ~= "Missing.ttf" and path ~= "Missing.tga" end }
@@ -3880,7 +3881,8 @@ local function testTemporaryCompaction()
     local log = assert(find(viewer.content.children, function(child) return child.GetText end))
     local report = log:GetText()
     assert(report == target:GetDiagnosticLog())
-    for _, token in ipairs({ "r7", "grip.OnMouseDown", "grip.OnMouseUp", "grip.drag-start", "grip.drag-stop",
+    for _, token in ipairs({ "r8", "resize.normalize.before", "grip.OnMouseDown", "grip.OnMouseUp",
+        "grip.drag-start", "grip.drag-stop",
         "native.start.attempt", "native.start.returned", "GLOBAL_MOUSE_UP", "native.stop.returned",
         "native.stop.error", "mock resize stop failure", "moving=true sizing=true",
         "move.OnMouseDown", "move.OnMouseUp", "move.drag-start", "move.drag-stop", "handle=title-bar",
@@ -3978,6 +3980,98 @@ end
 testManagedWindows()
 testCompactTitleWidths()
 testTemporaryCompaction()
+
+do
+    local oldLeft, oldTop, oldScale = UIParent.left, UIParent.top, UIParent.scale
+    UIParent.left, UIParent.top, UIParent.scale = 16, 768, 0.8
+    local context = addon.libOUS:CreateContext("resize-normalization")
+    local initialBounds, firstBoundsWrite
+    local setResizeBounds = Widget.SetResizeBounds
+    Widget.SetResizeBounds = function(_, ...) initialBounds = { ... } end
+    local window = context:CreateWindow({ resizable = true, width = 1050, height = 700,
+        minWidth = 800, minHeight = 500, maxWidth = 1500, maxHeight = 900 })
+    assert(initialBounds[1] == 800 and initialBounds[2] == 500
+        and initialBounds[3] == 1500 and initialBounds[4] == 900)
+    Widget.SetResizeBounds = function() firstBoundsWrite = true end
+    window:SetDiagnosticsEnabled(true)
+    window:Show()
+    local grip = window.resizeGrip
+    local movedLeft, movedTop = 288.33, 842.50
+    local startCount, perturb = 0, false
+    local relativeFrame = { GetName = function() return "ResizeMockParent" end }
+    local function topLeftOffset(self, index, screenCoordinate, previousCoordinate)
+        local point, parent, relative = self:GetPoint(1)
+        if point == "TOPLEFT" and parent == UIParent and relative == "TOPLEFT" then
+            return screenCoordinate * UIParent:GetEffectiveScale() / self:GetEffectiveScale()
+                + select(index, self:GetPoint(1))
+        end
+        return previousCoordinate
+    end
+    window.GetLeft = function(self)
+        local left = topLeftOffset(self, 4, UIParent.left, movedLeft)
+        return left + (perturb and self:GetPoint(1) == "TOPLEFT" and 1 or 0)
+    end
+    window.GetTop = function(self) return topLeftOffset(self, 5, UIParent.top, movedTop) end
+    window.StartSizing = function(self, point, ...)
+        local anchor, parent, relative = self:GetPoint(1)
+        assert(anchor == "TOPLEFT" and parent == UIParent and relative == "TOPLEFT")
+        assert(point == "BOTTOMRIGHT" and select("#", ...) == 0)
+        assert(math.abs(self:GetLeft() - movedLeft) < 0.001 and math.abs(self:GetTop() - movedTop) < 0.001)
+        assert(self:GetWidth() == 1050 and self:GetHeight() == 700)
+        startCount = startCount + 1
+        Widget.StartSizing(self, point)
+    end
+    local function place(point, relativeTo)
+        window:ClearAllPoints()
+        window:SetPoint(point, relativeTo, point, -191.25, 39.58)
+    end
+    place("RIGHT")
+    window.header:Fire("OnDragStart")
+    assert(window.moving)
+    window.header:Fire("OnDragStop")
+    place("CENTER", relativeFrame) -- The native movement stop can leave a CENTER anchor.
+    window:SetScale(0.8)
+    grip:Fire("OnDragStart")
+    assert(window.sizing == "BOTTOMRIGHT" and math.abs(window:GetEffectiveScale() - 0.64) < 0.0001)
+    grip:Fire("OnDragStop")
+    local trace = window:GetDiagnosticLog()
+    local before = assert(trace:find("resize.normalize.before", 1, true))
+    local after = assert(trace:find("resize.normalize.after geometry preserved", before, true))
+    local attempt = assert(trace:find("native.start.attempt", after, true))
+    assert(trace:find("CENTER/ResizeMockParent/CENTER", before, true) < after)
+    assert(trace:find("TOPLEFT/UIParent/TOPLEFT", after, true) < attempt)
+    assert(trace:find("native.start.returned", attempt, true))
+
+    window:SetDiagnosticsEnabled(false)
+    window:SetScale(1.25)
+    place("BOTTOMRIGHT", UIParent)
+    grip:Fire("OnDragStart")
+    grip:Fire("OnDragStop")
+    assert(startCount == 2 and not firstBoundsWrite)
+
+    window:SetDiagnosticsEnabled(true)
+    place("RIGHT")
+    perturb = true
+    grip:Fire("OnDragStart")
+    local point, relativeTo, relativePoint, offsetX, offsetY = window:GetPoint(1)
+    assert(startCount == 2 and not window.sizing and point == "RIGHT" and relativeTo == nil
+        and relativePoint == "RIGHT" and offsetX == -191.25 and offsetY == 39.58)
+    assert(window:GetDiagnosticLog():find("resize.normalize.rollback restored original anchor", 1, true))
+    perturb = false
+    window.StartSizing = Widget.StartSizing
+    window.protected = true
+    grip:Fire("OnDragStart")
+    assert(not window.sizing and window:GetPoint(1) == "RIGHT")
+    window.protected = false
+    window:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 5, -5)
+    grip:Fire("OnDragStart")
+    assert(window.sizing == "BOTTOMRIGHT" and window:GetNumPoints() == 2)
+    grip:Fire("OnDragStop")
+    window:Hide()
+    Widget.SetResizeBounds = setResizeBounds
+    UIParent.left, UIParent.top, UIParent.scale = oldLeft, oldTop, oldScale
+end
+
 testCaptureCompactionOffsets()
 do
     local first = context:CreateWindow({ movable = false })

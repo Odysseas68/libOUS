@@ -4,6 +4,7 @@ Thumbs.db
 # Generated demo runtime and sync staging
 /Demo/libOUS_Demo/Libs/libOUS/
 /Demo/libOUS_Demo/Libs/.libOUS-sync-*/
+/Demo/Logs/
 
 # Generated artwork inspection previews
 /Artwork/MidnightGold/Previews/

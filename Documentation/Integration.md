@@ -16,7 +16,7 @@ The shared manifest loads LibStub, initialization, the theme and media registrie
 
 ### Registration revision policy
 
-The current runtime registers `libOUS-1.0` at revision **7**. The registration revision is LibStub's numeric minor and is independent of the public version `0.0.1`.
+The current runtime registers `libOUS-1.0` at revision **8**. The registration revision is LibStub's numeric minor and is independent of the public version `0.0.1`.
 
 | Revision | Runtime milestone |
 | --- | --- |
@@ -27,6 +27,7 @@ The current runtime registers `libOUS-1.0` at revision **7**. The registration r
 | 5 | Tasks 14A and 14A.1 Slim and Grip scrollbar styles, accepted on Forever (19/19 checks). |
 | 6 | Tasks 14B through 14B.2 temporary window compaction, position capture and demo combat lifecycle, accepted on Forever. |
 | 7 | Tasks 14D.1–14D.3 opt-in window movement and resize diagnostics. |
+| 8 | Tasks 14F.1–14F.3 resize-start anchor normalization and diagnostic anchor identity. Forever accepted (23/23 checks). |
 
 - Increment the revision for runtime implementation changes, new features, public API changes, bug fixes, and runtime theme or media changes. Documentation, demo-only changes and development tooling require no increment.
 - Consumer synchronization preserves the upstream revision. Each distributed revision identifies one runtime implementation. Never reuse a distributed revision for a different runtime.
@@ -96,6 +97,14 @@ The trace identifies the resize grip, title bar, or window background and record
 The reported intermittent jump occurred in the demo target. The separate OUS3 `FitWindow` path can write resize bounds and geometry during a drag on display or UI-scale changes. This remains a deferred integration issue, independent of the demo report.
 
 Task 14D.2 passed all eight Forever checks without abnormal behavior, Lua errors, or blocked actions. The intermittent jump remains unresolved. In a mock, movement and resizing could hold separate active flags at the same time. Movement cleanup called the shared `StopMovingOrSizing()` and left the resize flag set until its own cleanup. That finding does not establish that the same event sequence occurred in the client. A consumer can call `window:SetDiagnosticsEnabled(true)` during development and expose `window:GetDiagnosticLog()` through its own command or viewer.
+
+#### Revision 8 resize acceptance
+
+The Forever investigation captured intermittent size changes during native sizing start. The controlled comparison supported normalizing the anchor immediately before native sizing. Revision 8 applies that correction to eligible standalone windows and checks that their resolved position and dimensions are preserved. The demo retains passive resize diagnostics.
+
+Task 14F.3 passed **23/23** operator checks on Forever. Resizing passed **8/8**, movement **5/5**, window management **6/6**, and regressions **4/4**. The operator reported no unexpected jumps, Lua errors or blocked actions. In the retained revision 8 trace, all nine resize attempts preserved their recorded geometry through normalization and native sizing start. Each had a drag-stop, a successful native stop and a global left-button release.
+
+The previously observed movement-start issue remains open. The final trace recorded one position change inside native movement start without a size change. The operator observed no unexpected movement jump in the acceptance run, and the resize correction leaves the movement path unchanged. Retail runtime acceptance of revision 8 is pending.
 
 ## Minimal addon
 

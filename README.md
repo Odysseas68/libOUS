@@ -10,7 +10,7 @@ Use the components, backends, themes, and optional integrations that fit your ad
 
 ## Quick start
 
-Load the library through its standalone TOC or embed `Libs/libOUS/libOUS.xml` before your addon code. The current runtime registers `libOUS-1.0` with LibStub at revision 7. [Registration revision policy](Documentation/Integration.md#registration-revision-policy)
+Load the library through its standalone TOC or embed `Libs/libOUS/libOUS.xml` before your addon code. The current runtime registers `libOUS-1.0` with LibStub at revision 8. [Registration revision policy](Documentation/Integration.md#registration-revision-policy)
 
 ```lua
 local lib = LibStub("libOUS-1.0")
@@ -28,6 +28,8 @@ window:Show()
 ## Demo
 
 Run `python Tools/SyncDemo.py` from the project root to refresh the generated embed for the independent `libOUS_Demo` addon. In the client under test, `/libousdemo` opens the demo, including Dashboard, General, and Components. The [integration guide](Documentation/Integration.md#package-and-verify) describes the demo's layout, media dependency, and testing workflow.
+
+Forever accepted the revision 8 native resize correction with **23/23** checks passed and no reported unexpected jumps, Lua errors or blocked actions. Retail runtime acceptance of revision 8 is pending. [Revision 8 resize acceptance](Documentation/Integration.md#revision-8-resize-acceptance)
 
 Forever accepted the dual scrollbar styles and temporary window compaction in libOUS 0.0.1 at registration revision 6. The operator reported **19 of 19** scrollbar checks passed, accepted manual compaction and position capture, and passed **13 of 13** final combat checks with no Lua errors or blocked actions. Retail runtime validation of revision 6 is pending. [Revision 6 acceptance](Documentation/Integration.md#revision-6-acceptance) · [Revision 4 acceptance](Documentation/Integration.md#revision-4-acceptance) · [Roadmap](Documentation/ROADMAP.md)
 
