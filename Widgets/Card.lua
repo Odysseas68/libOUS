@@ -41,8 +41,13 @@ function lib.contextMethods.CreateCard(context, parent, options)
     title:SetJustifyH("LEFT")
     title:SetWordWrap(false)
     local description = background:CreateFontString(nil, "OVERLAY", style.descriptionFont)
-    description:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -style.descriptionGap)
-    description:SetPoint("TOPRIGHT", title, "BOTTOMRIGHT", 0, -style.descriptionGap)
+    local function layoutDescription(reserve)
+        description:ClearAllPoints()
+        description:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -style.descriptionGap)
+        description:SetPoint("TOPRIGHT", title, "BOTTOMRIGHT", 0, -style.descriptionGap)
+        if reserve then description:SetPoint("BOTTOM", background, "BOTTOM", 0, reserve) end
+    end
+    layoutDescription()
     description:SetJustifyH("LEFT")
     description:SetMaxLines(style.descriptionLines)
 
@@ -88,6 +93,20 @@ function lib.contextMethods.CreateCard(context, parent, options)
     card:SetIcon(path)
     card:SetTitle(options.title)
     card:SetDescription(options.description)
+    if options.indicator then
+        card.indicator = lib.AttachIndicator(context, card, options.indicator, "card")
+        card.indicator:SetFrameLevel(background:GetFrameLevel() + 1)
+        if not options.indicator.position and card.indicator:GetPoint(1) == "BOTTOMLEFT" then
+            local function reserveIndicatorSpace(indicator)
+                local _, _, _, _, inset = indicator:GetPoint(1)
+                layoutDescription(indicator:IsShown() and inset + indicator:GetHeight() + style.descriptionGap or nil)
+            end
+            for _, script in ipairs({ "OnShow", "OnHide", "OnSizeChanged" }) do
+                card.indicator:HookScript(script, reserveIndicatorSpace)
+            end
+            reserveIndicatorSpace(card.indicator)
+        end
+    end
     refresh()
     return card
 end

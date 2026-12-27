@@ -2,6 +2,7 @@
 
 ## 0.0.1
 
+- Revision 10 adds reusable atlas, texture and text indicators, Midnight Gold NEW, UPDATED and BETA presets, and optional Card and navigation attachments. Task 14H.1 enlarges NEW artwork, measures text width, and reserves space for the compact card badge. Forever accepted all 17 combined checks, including OUS3 coexistence. Retail native visual acceptance is pending. [Revision 10 acceptance](Documentation/Integration.md#revision-10-indicator-acceptance)
 - Revision 9 coordinates native movement and resizing per window, accepts cursor catch-up and bounded grip snaps, and recovers the verified rectangle after corrupt starts. Forever passed all 26 checks without reported jumps, freezes, Lua errors, blocked actions or manual recovery. Retail runtime acceptance is pending. [Revision 9 acceptance](Documentation/Integration.md#revision-9-native-window-interaction-acceptance)
 - Revision 8 normalizes eligible standalone window anchors before native resize start. Task 14F.3 passed all 23 Forever checks with no reported unexpected jumps, Lua errors or blocked actions. The separate movement-start issue remains open. Retail runtime acceptance is pending. [Revision 8 resize acceptance](Documentation/Integration.md#revision-8-resize-acceptance)
 - Revision 7 adds optional per-window movement and resize diagnostics with a 192-event session buffer. Tasks 14D.1–14D.3 preserve native input behavior. Forever passed all eight Task 14D.2 checks without abnormal behavior, Lua errors, or blocked actions. [Window diagnostics](Documentation/API.md#window-diagnostics)

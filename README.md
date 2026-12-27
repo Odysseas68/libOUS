@@ -10,7 +10,7 @@ Use the components, backends, themes, and optional integrations that fit your ad
 
 ## Quick start
 
-Load the library through its standalone TOC or embed `Libs/libOUS/libOUS.xml` before your addon code. The current runtime registers `libOUS-1.0` with LibStub at revision 9. [Registration revision policy](Documentation/Integration.md#registration-revision-policy)
+Load the library through its standalone TOC or embed `Libs/libOUS/libOUS.xml` before your addon code. The current runtime registers `libOUS-1.0` with LibStub at revision 10. [Registration revision policy](Documentation/Integration.md#registration-revision-policy)
 
 ```lua
 local lib = LibStub("libOUS-1.0")
@@ -29,7 +29,9 @@ window:Show()
 
 Run `python Tools/SyncDemo.py` from the project root to refresh the generated embed for the independent `libOUS_Demo` addon. In the client under test, `/libousdemo` opens the demo, including Dashboard, General, and Components. The [integration guide](Documentation/Integration.md#package-and-verify) describes the demo's layout, media dependency, and testing workflow.
 
-Forever accepted revision 9 native movement and resizing with **26/26** checks passed. Retail runtime acceptance is pending. [Revision 9 acceptance](Documentation/Integration.md#revision-9-native-window-interaction-acceptance)
+**Components → Basic** shows reusable indicators on a compact card and navigation button, alongside native NEW atlas and text fallback comparisons. Forever accepted the revision 10 indicators with **17/17** checks passed. Retail native visual acceptance is pending. [Indicator API](Documentation/API.md#indicators) · [Revision 10 acceptance](Documentation/Integration.md#revision-10-indicator-acceptance)
+
+Forever accepted revision 9 native movement and resizing in the Demo with **26/26** checks passed. Retail Demo acceptance is pending. [Revision 9 Demo acceptance](Documentation/Integration.md#revision-9-native-window-interaction-acceptance) · [Retail and Forever OUS3 integration](Documentation/ROADMAP.md#revision-9--runtime-acceptance)
 
 Forever accepted the dual scrollbar styles and temporary window compaction in libOUS 0.0.1 at registration revision 6. The operator reported **19 of 19** scrollbar checks passed, accepted manual compaction and position capture, and passed **13 of 13** final combat checks with no Lua errors or blocked actions. Retail runtime validation of revision 6 is pending. [Revision 6 acceptance](Documentation/Integration.md#revision-6-acceptance) · [Revision 4 acceptance](Documentation/Integration.md#revision-4-acceptance) · [Roadmap](Documentation/ROADMAP.md)
 

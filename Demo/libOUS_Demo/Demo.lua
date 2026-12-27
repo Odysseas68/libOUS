@@ -705,6 +705,62 @@ local function addItemSpellExamples(content, add)
     }))
 end
 
+local function addIndicatorExamples(content, add)
+    add(UI:CreateSeparator(content, { width = 340, title = "Indicators", titleAlign = "LEFT" }))
+    for _, atlas in ipairs({
+        "CharacterCreate-NewLabel", "Mode-Selection-New", "NewCharacter-Alliance",
+        "NewCharacter-Horde", "UI-Journeys-GreatVault-Tag-new",
+    }) do
+        local name = add(UI:CreateLabel(content, { text = atlas, width = 234, height = 40 }))
+        UI:CreateIndicator(name, {
+            preset = "NEW", atlas = atlas, position = { point = "LEFT", relativePoint = "RIGHT", x = 8 },
+        })
+    end
+    for _, row in ipairs({
+        {{ preset = "NEW" }, { preset = "UPDATED" }, { preset = "BETA" }},
+        {{ text = "CUSTOM" }, { textureKey = "icon.Help", size = 22 },
+            { atlas = "libOUS-IntentionalMissingAtlas", text = "FALLBACK" }},
+    }) do
+        local samples = CreateFrame("Frame", nil, content)
+        samples:SetSize(338, 40)
+        add(samples)
+        local previous
+        for _, appearance in ipairs(row) do
+            local indicator = UI:CreateIndicator(samples, appearance)
+            indicator:ClearAllPoints()
+            indicator:SetPoint("LEFT", previous or samples, previous and "RIGHT" or "LEFT", previous and 12 or 0, 0)
+            previous = indicator
+        end
+    end
+    local status = UI:CreateLabel(content, { width = 340, text = "Try the card, switch or navigation." })
+    local card = add(UI:CreateCard(content, {
+        width = 236, height = 84, iconKey = "icon.General", iconSize = 28,
+        title = "Display options", description = "Compact module card",
+        indicator = { preset = "NEW", tooltip = { body = "The card remains clickable." } },
+        onClick = function() status:SetText("Card clicked.") end,
+        switch = { onValueChanged = function(_, value) status:SetText(value and "Switch on." or "Switch off.") end },
+    }))
+    local nav = UI:CreateNavigationGroup(content, {
+        button = { width = 236, height = 34 },
+        entries = {{ id = "display", text = "Display", iconKey = "icon.General", indicator = { preset = "BETA" } }},
+        onSelect = function() status:SetText("Navigation selected.") end,
+    })
+    add(nav:GetButton("display"))
+    local updated = false
+    local visibility = add(UI:CreateButton(content, {
+        text = "Toggle indicator", width = 142,
+        onClick = function() card.indicator:SetShown(not card.indicator:IsShown()) end,
+    }))
+    UI:CreateButton(content, {
+        text = "Change indicator", width = 142,
+        onClick = function()
+            updated = not updated
+            card.indicator:SetAppearance({ preset = updated and "UPDATED" or "NEW" })
+        end,
+    }):SetPoint("LEFT", visibility, "RIGHT", 8, 0)
+    add(status)
+end
+
 local function addBasicExamples(content, add, colors, _, page)
     add(UI:CreateLabel(content, { text = "Heading", style = "heading" }))
     add(UI:CreateLabel(content, { text = "Normal label" }))
@@ -788,6 +844,7 @@ local function addBasicExamples(content, add, colors, _, page)
         onSelect = function(_, id) menuFeedback:SetText("Selected: " .. id) end,
     })
     add(menuFeedback)
+    addIndicatorExamples(content, add)
 end
 
 local function addInputExamples(content, add, colors)

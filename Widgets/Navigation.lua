@@ -54,6 +54,7 @@ function lib.contextMethods.CreateNavigationGroup(context, parent, options)
         settings.icon, settings.iconKey = entry.icon, entry.iconKey
         settings.enabled, settings.selected = entry.enabled, false
         settings.onClick = function() group:Select(id, true) end
+        settings.indicator = entry.indicator
         local button = context:CreateButton(parent, settings)
         buttons[id] = button
         button:HookScript("OnDisable", function()

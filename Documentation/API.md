@@ -1,6 +1,6 @@
 # libOUS public API
 
-This reference covers libOUS 0.0.1, registered as `libOUS-1.0` with LibStub revision 9. See [Integration](Integration.md) for loading and [Theme development](ThemeDevelopment.md) for supported style fields and the Midnight Gold defaults.
+This reference covers libOUS 0.0.1, registered as `libOUS-1.0` with LibStub revision 10. See [Integration](Integration.md) for loading and [Theme development](ThemeDevelopment.md) for supported style fields and the Midnight Gold defaults.
 
 ## Conventions
 
@@ -60,7 +60,7 @@ Resizing starts on a left press on the grip. Movement starts with a left-button 
 
 For a standalone window parented to `UIParent` with a single anchor, libOUS stops native interaction before starting a new one and normalizes the anchor to a screen-relative `TOPLEFT`. The start guard accepts an unchanged rectangle, movement consistent with the cursor travel since mouse-down, or a resize that brings the corner to the grip press within the resize bounds. It also checks native top-left offsets against the resolved position. If the check fails, libOUS cancels that gesture and restores the verified rectangle when safe. Embedded windows and multi-anchor layouts use native geometry without this normalization.
 
-Forever accepted this interaction behavior in revision 9. Retail runtime acceptance is pending. [Revision 9 acceptance](Integration.md#revision-9-native-window-interaction-acceptance)
+Forever accepted this interaction behavior in the revision 9 Demo. Retail Demo acceptance is pending. [Revision 9 Demo acceptance](Integration.md#revision-9-native-window-interaction-acceptance) · [Retail and Forever OUS3 integration](ROADMAP.md#revision-9--runtime-acceptance)
 
 #### Enhanced window management
 
@@ -166,6 +166,25 @@ local rule = UI:CreateSeparator(window.content, { title = "Overlays", titleAlign
 rule:SetPoint("TOPLEFT", caption, "BOTTOMLEFT", 0, -4)
 ```
 
+## Indicators
+
+### `UI:CreateIndicator([parent], [options]) → frame`
+
+Attach a visual indicator to any frame. The parent defaults to `UIParent`. The indicator is mouse-transparent by default and has no click callbacks or idle updates.
+
+| Option | Behavior |
+| --- | --- |
+| `preset` | Theme preset name. Midnight Gold provides `NEW`, `UPDATED`, and `BETA`. An omitted preset leaves source and content to the caller. |
+| `atlas`, `texture`, `textureKey`, `text` | A Blizzard atlas name, texture path or file ID, media key, or text. An explicit source overrides the preset source. With an explicit atlas, `text` supplies fallback text. If that atlas is unavailable, the indicator uses the supplied or preset text, when present. |
+| `width`, `height`, `size`, `aspectRatio` | Each explicit axis takes precedence over `size`, then the theme. Midnight Gold uses a 128 × 36 atlas box and a 64 × 18 texture box for standalone indicators. Text uses the rendered width plus themed horizontal padding and defaults to 18 units high. Atlas artwork fits within its box at its native aspect ratio. Textures fit as square artwork by default. Supply width divided by height in `aspectRatio` for non-square textures, since raw texture dimensions are unavailable to this API. |
+| `position` | Optional `point`, `relativePoint`, `x` and `y` relative to the parent. Defaults to centered with zero offsets. |
+| `color`, `tint`, `font`, `fontSize`, `fontFlags` | `color` accepts a theme color key or RGBA table for text. `tint` accepts an RGBA table for imagery. Native atlas colors and glow are preserved when untinted. Text appearance falls back to the preset and theme. |
+| `visible`, `tooltip` | Visible by default. An optional [Tooltip](#uicreatetooltipowner-options--tooltip) options table enables hover without intercepting clicks. |
+
+`SetAppearance(options)` replaces the visual options using the same defaults and resolves a new preset, source, text or tint without replacing the frame. It remeasures text and recomputes automatic dimensions when the source changes. Explicit dimensions and later native dimension changes are preserved. Use `SetShown`, `SetSize`, `ClearAllPoints` and `SetPoint` to control visibility, dimensions and placement. Tooltip configuration remains separate. Atlas availability is checked at render time. Source-level API support on Retail and Forever does not establish that an atlas is present.
+
+Forever accepted the revision 10 indicators, including all five NEW atlas examples. Retail native visual acceptance is pending. [Revision 10 acceptance](Integration.md#revision-10-indicator-acceptance)
+
 ## Buttons, navigation and cards
 
 ### `UI:CreateButton([parent], [options]) → button`
@@ -194,7 +213,7 @@ help:SetPoint("TOPRIGHT")
 
 ### `UI:CreateNavigationGroup([parent], [options]) → group`
 
-Creates one button per `entries` item. Entries require a unique non-empty string `id`. Optional fields are `text` (defaults to ID), `icon`, `iconKey`, and boolean `enabled`. The list defaults to empty. `button` supplies common button options, while the group supplies each entry's content, state and click handling. `selected` defaults to nil and must identify an enabled entry if present. `onSelect(id, previous, group)` accepts nil IDs when selection is cleared.
+Creates one button per `entries` item. Entries require a unique non-empty string `id`. Optional fields are `text` (defaults to ID), `icon`, `iconKey`, boolean `enabled`, and an `indicator` options table. The list defaults to empty. `button` supplies common button options, while the group supplies each entry's content, state and click handling. `selected` defaults to nil and must identify an enabled entry if present. `onSelect(id, previous, group)` accepts nil IDs when selection is cleared. Access an attached indicator through `group:GetButton(id).indicator`. The default placement reserves space at the right edge while visible. With custom placement, the author controls spacing. Standard text buttons also accept the same `indicator` options.
 
 Use `GetButton(id)` to retrieve and anchor each member, `GetSelected()` for the current ID or nil, `Select(id, notify)` to change selection, and `SetEnabled(id, enabled)` to enable or disable a member. `Select(nil, notify)` clears selection. Unknown or disabled selections are rejected. `SetEnabled` returns whether the ID exists, and disabling the selected button clears selection silently. The group has no frame dimensions. Member buttons provide the visual states.
 
@@ -202,16 +221,16 @@ Use `GetButton(id)` to retrieve and anchor each member, `GetSelected()` for the 
 
 Creates a frame with a themed button surface. Options are `width`, `height` (theme, 230 × 102), `title`, `description` (strings, empty), `icon`, `iconKey`, `iconSize` (theme, 36), `enabled` (true), `onClick(card, mouseButton)`, and `style`, `colors`, `media`. Supply `switch = true` for a default switch or a switch options table. Omit it for no switch. `switchPosition` accepts `point`, `relativePoint`, `x` and `y`, relative to the card. The default comes from the theme's bottom-right anchor.
 
-Use `SetTitle(text)`, `SetDescription(text)`, `SetIcon(asset)`, `SetEnabled(enabled)`, and `IsEnabled()`. `card.switch`, if present, is the switch button. `GetValue()` returns the switch boolean or nil, and `SetValue(value, notify)` forwards to it or returns false without one. The card surface and switch have independent interaction and availability. Disabling the card affects the surface. Allow enough space for its text, art and switch.
+Use `SetTitle(text)`, `SetDescription(text)`, `SetIcon(asset)`, `SetEnabled(enabled)`, and `IsEnabled()`. `card.switch`, if present, is the switch button. `GetValue()` returns the switch boolean or nil, and `SetValue(value, notify)` forwards to it or returns false without one. The card surface and switch have independent interaction and availability. Disabling the card affects the surface. Supply an `indicator` options table to attach an indicator, available as `card.indicator`. Midnight Gold defaults to bottom-left, separate from the bottom-right switch. The default placement limits the description to the space above a visible indicator without changing card dimensions. For a custom placement, the author provides clearance.
 
 ```lua
 local parent = window.content
 local nav = UI:CreateNavigationGroup(parent, {
-    entries = { { id = "display", text = "Display" } }, selected = "display",
+    entries = { { id = "display", text = "Display", indicator = { preset = "BETA" } } }, selected = "display",
 })
 local tab = nav:GetButton("display")
 tab:SetPoint("TOPLEFT")
-local card = UI:CreateCard(parent, { title = "Display", switch = true })
+local card = UI:CreateCard(parent, { title = "Display", switch = true, indicator = { preset = "NEW" } })
 card:SetPoint("TOPLEFT", tab, "BOTTOMLEFT", 0, -8)
 local help = UI:CreateButton(parent, { text = "Help" })
 help:SetPoint("TOPLEFT", card, "BOTTOMLEFT", 0, -8)

@@ -16,7 +16,7 @@ The shared manifest loads LibStub, initialization, the theme and media registrie
 
 ### Registration revision policy
 
-The current runtime registers `libOUS-1.0` at revision **9**. The registration revision is LibStub's numeric minor and is independent of the public version `0.0.1`.
+The current runtime registers `libOUS-1.0` at revision **10**. The registration revision is LibStub's numeric minor and is independent of the public version `0.0.1`.
 
 | Revision | Runtime milestone |
 | --- | --- |
@@ -29,6 +29,7 @@ The current runtime registers `libOUS-1.0` at revision **9**. The registration r
 | 7 | Tasks 14D.1–14D.3 opt-in window movement and resize diagnostics. |
 | 8 | Tasks 14F.1–14F.3 resize-start anchor normalization and diagnostic anchor identity. Forever accepted (23/23 checks). |
 | 9 | Tasks 14G–14G.1 native interaction initialization, geometry recovery and cursor-aware validation. Forever accepted (26/26 checks). |
+| 10 | Tasks 14H–14H.1 reusable indicators and sizing. Forever accepted (17/17 checks). |
 
 - Increment the revision for runtime implementation changes, new features, public API changes, bug fixes, and runtime theme or media changes. Documentation, demo-only changes and development tooling require no increment.
 - Consumer synchronization preserves the upstream revision. Each distributed revision identifies one runtime implementation. Never reuse a distributed revision for a different runtime.
@@ -114,6 +115,14 @@ After the revision 8 acceptance run, further Forever testing reproduced native m
 Task 14G.1 passed **26/26** operator checks on Forever. No jumps, freezes, Lua errors, blocked actions or manual recovery were reported. The retained stress trace shows five completed moves and five completed resizes, including background cursor catch-up, screen-edge clamping, minimum-width enforcement and normal release cleanup. It contains no rejected gestures or abnormal starts.
 
 The underlying native fault remains unidentified. Earlier testing showed movement resume while minimized, before Restore. That sequence did not isolate the recovery mechanism. The library leaves the minimize lifecycle unchanged. Retail runtime acceptance of revision 9 is pending.
+
+#### Revision 10 indicator acceptance
+
+Forever passed **17/17** combined operator checks for Tasks 14H and 14H.1. All five supplied Blizzard NEW atlases rendered successfully. The operator approved Midnight Gold's `NewCharacter-Alliance` default, the larger atlas dimensions, natural text sizing, and missing-atlas text fallback.
+
+The operator also accepted compact card and navigation indicator placement, independent card and switch interactions, runtime content and visibility updates, and OUS3 coexistence with active libOUS revision 10. No Lua errors or blocked actions were reported.
+
+Retail source-level and mocked compatibility checks passed. Retail native visual acceptance remains pending.
 
 ## Minimal addon
 

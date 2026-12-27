@@ -6,6 +6,7 @@
     <Script file="Core\Utilities.lua" />
     <Script file="Themes\MidnightGold\Theme.lua" />
     <Script file="Widgets\Label.lua" />
+    <Script file="Widgets\Indicator.lua" />
     <Script file="Widgets\Separator.lua" />
     <Script file="Widgets\Button.lua" />
     <Script file="Widgets\AnchorSelector.lua" />

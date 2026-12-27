@@ -84,6 +84,20 @@ lib:RegisterTheme("MidnightGold", {
         dialogShade = { r = 0x17 / 255, g = 0x17 / 255, b = 0x19 / 255, a = 0.62 },
     },
     media = media,
+    indicator = {
+        width = 64, height = 18, fontSize = 11, fontFlags = "OUTLINE", color = "primaryText",
+        atlasWidth = 128, atlasHeight = 36, textPadding = 5,
+        presets = {
+            NEW = { atlas = "NewCharacter-Alliance", text = "NEW", color = "highlightGold" },
+            UPDATED = { text = "UPDATED", color = "highlightGold" },
+            BETA = { text = "BETA", color = "primaryText" },
+        },
+        card = {
+            atlasWidth = 110, atlasHeight = 28, width = 54, height = 16,
+            position = { point = "BOTTOMLEFT", x = 10, y = 8 },
+        },
+        navigation = { width = 54, height = 16, minTextWidth = 54, position = { point = "RIGHT", x = -8 } },
+    },
     label = {
         width = 200, height = 24, justifyH = "LEFT", justifyV = "MIDDLE", wrap = false,
         styles = {

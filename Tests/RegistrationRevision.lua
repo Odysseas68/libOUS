@@ -1,7 +1,7 @@
--- Run from the project root: lua5.1 Tests/RegistrationRevision.lua <revision 1 root> [revision 8 root]
+-- Run from the project root: lua5.1 Tests/RegistrationRevision.lua <revision 1 root> [revision 9 root]
 local milestone = assert(arg[1], "Pass the root of the extracted initial feature milestone")
 local major = "libOUS-1.0"
-local currentRevision = 9
+local currentRevision = 10
 
 local function sandbox()
     local env = setmetatable({ strmatch = string.match }, { __index = _G })
@@ -36,6 +36,7 @@ local first = assert(loadRuntime(env, milestone, "libOUS"))
 local default = first:CreateContext("default")
 checkActive(env, first, 1, standalone, default)
 assert(default.CreateResponsiveGrid == nil)
+assert(default.CreateIndicator == nil)
 local oldTheme = default:GetTheme()
 local customTheme = { media = { customAsset = "CustomAsset.tga" } }
 first:RegisterTheme("Custom", customTheme)
@@ -50,6 +51,7 @@ assert(first.themes == registry and first.windowSerial == 7 and first:GetTheme("
 assert(getmetatable(custom).__index == methods and custom:GetTheme() == customTheme)
 assert(custom:ResolveMedia("customAsset") == "CustomAsset.tga" and custom:ResolveMedia("buttonSurface") == 123)
 assert(default:GetTheme() ~= oldTheme and type(default.CreateResponsiveGrid) == "function")
+assert(type(default.CreateIndicator) == "function")
 
 env = sandbox()
 local latest = assert(loadRuntime(env, ".", "libOUS"))
@@ -62,16 +64,18 @@ checkActive(env, latest, currentRevision, standalone, context)
 assert(context:GetTheme() == theme and context.CreateResponsiveGrid == createGrid)
 
 if arg[2] then
-    assert(loadRuntime(env, arg[2], "Revision8Host") == nil)
+    assert(loadRuntime(env, arg[2], "Revision9Host") == nil)
     checkActive(env, latest, currentRevision, standalone, context)
 
     env = sandbox()
     local previous = assert(loadRuntime(env, arg[2], "libOUS"))
     local existingContext = previous:CreateContext("existing")
-    checkActive(env, previous, 8, standalone, existingContext)
+    checkActive(env, previous, 9, standalone, existingContext)
+    assert(existingContext.CreateIndicator == nil)
     assert(loadRuntime(env, ".", "ExampleHost") == previous)
     checkActive(env, previous, currentRevision, embedded, existingContext)
-    print("Revision 8 and 9 load order passed in both directions.")
+    assert(type(existingContext.CreateIndicator) == "function")
+    print("Revision 9 and 10 load order passed in both directions.")
 end
 
 print("LibStub upgrades, older and equal revision rejection, media roots, context and theme retention passed.")

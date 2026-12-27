@@ -62,10 +62,12 @@ local function createButton(context, parent, options, iconOnly)
     end
     local padding, gap = style.padding, style.iconGap
     local hovered, pressed, selected = false, false, options.selected == true
-    local iconPath
+    local iconPath, indicator
     local showBackground, showHover = true, true
 
     local function layout()
+        local reserve = indicator and not options.indicator.position and indicator:IsShown()
+            and indicator:GetWidth() + gap or 0
         label:ClearAllPoints()
         icon:ClearAllPoints()
         if iconOnly then
@@ -73,13 +75,13 @@ local function createButton(context, parent, options, iconOnly)
             return
         elseif not iconPath then
             label:SetPoint("LEFT", button, "LEFT", padding, 0)
-            label:SetPoint("RIGHT", button, "RIGHT", -(style.textRightInset or padding), 0)
+            label:SetPoint("RIGHT", button, "RIGHT", -(style.textRightInset or padding) - reserve, 0)
         elseif placement == "LEFT" then
             icon:SetPoint("LEFT", button, "LEFT", padding, 0)
             label:SetPoint("LEFT", icon, "RIGHT", gap, 0)
-            label:SetPoint("RIGHT", button, "RIGHT", -padding, 0)
+            label:SetPoint("RIGHT", button, "RIGHT", -padding - reserve, 0)
         else
-            icon:SetPoint("RIGHT", button, "RIGHT", -padding, 0)
+            icon:SetPoint("RIGHT", button, "RIGHT", -padding - reserve, 0)
             label:SetPoint("LEFT", button, "LEFT", padding, 0)
             label:SetPoint("RIGHT", icon, "LEFT", -gap, 0)
         end
@@ -173,6 +175,12 @@ local function createButton(context, parent, options, iconOnly)
     end
     button:SetIcon(initialIcon)
     if not iconOnly and not options.deferLabel then button:SetLabel(options.text) end
+    if not iconOnly and options.indicator then
+        indicator = lib.AttachIndicator(context, button, options.indicator, "navigation")
+        button.indicator = indicator
+        for _, script in ipairs({ "OnShow", "OnHide", "OnSizeChanged" }) do indicator:HookScript(script, layout) end
+        layout()
+    end
     if options.enabled == false then button:Disable() end
     refresh()
     local function setSurfaceVisibility(idle, hover)

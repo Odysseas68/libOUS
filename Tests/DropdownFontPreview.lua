@@ -3901,7 +3901,7 @@ local function testTemporaryCompaction()
     local log = assert(find(viewer.content.children, function(child) return child.GetText end))
     local report = log:GetText()
     assert(report == target:GetDiagnosticLog())
-    for _, token in ipairs({ "r9", "resize.normalize.before", "grip.OnMouseDown", "grip.OnMouseUp",
+    for _, token in ipairs({ "r10", "resize.normalize.before", "grip.OnMouseDown", "grip.OnMouseUp",
         "resize.mouse-start", "resize.stop.request",
         "native.start.attempt", "native.start.returned", "GLOBAL_MOUSE_UP", "native.stop.returned",
         "native.stop.error", "mock resize stop failure",
@@ -4284,3 +4284,154 @@ testBrokerBars()
 print("Broker bar data, alignment, reuse, movement, late LDB subscriptions and demo regressions passed.")
 testMinimapBackends()
 print("Minimap geometry, drag lifecycle, fixed backend selection and broker ownership regressions passed.")
+
+do
+    local toggle = assert(find(frames, function(child)
+        return child.label and child.label:GetText() == "Toggle indicator"
+    end))
+    local page = toggle:GetParent()
+    local card = assert(find(page.children, function(child) return child.switch and child.indicator end))
+    local change = assert(find(page.children, function(child)
+        return child.label and child.label:GetText() == "Change indicator"
+    end))
+    for _, atlas in ipairs({
+        "CharacterCreate-NewLabel", "Mode-Selection-New", "NewCharacter-Alliance",
+        "NewCharacter-Horde", "UI-Journeys-GreatVault-Tag-new",
+    }) do
+        assert(find(page.children, function(child) return child.GetText and child:GetText() == atlas end))
+    end
+    click(toggle)
+    assert(not card.indicator:IsShown())
+    click(change)
+    assert(card.indicator.children[2]:GetText() == "UPDATED")
+    click(toggle)
+    assert(card.indicator:IsShown())
+    click(change)
+end
+
+do
+    local priorTextureAPI, priorSetAtlas, priorGetAtlas = C_Texture, Widget.SetAtlas, Widget.GetAtlas
+    local priorPropagate = Widget.SetPropagateMouseMotion
+    local catalog = {
+        ["NewCharacter-Alliance"] = { width = 90, height = 30 },
+        ["NewCharacter-Horde"] = { width = 40, height = 20 },
+        BrokenAtlas = { width = 100, height = 20 },
+    }
+    C_Texture = { GetAtlasInfo = function(name) return catalog[name] end }
+    function Widget:SetAtlas(name, useAtlasSize)
+        assert(not useAtlasSize and catalog[name])
+        if name == "BrokenAtlas" then error("atlas unavailable during assignment") end
+        self.atlas = name
+    end
+    function Widget:GetAtlas() return self.atlas end
+    function Widget:SetPropagateMouseMotion(value) self.propagatesMouseMotion = value end
+    local ui = addon.libOUS:CreateContext("indicators")
+    local host = CreateFrame("Frame", nil, UIParent)
+    local natural = ui:CreateIndicator(host, { preset = "NEW" })
+    local naturalImage, naturalLabel = natural.children[1], natural.children[2]
+    assert(natural:GetWidth() == 128 and natural:GetHeight() == 36)
+    assert(naturalImage:GetWidth() == 108 and naturalImage:GetHeight() == 36)
+    for _, preset in ipairs({ "BETA", "UPDATED" }) do
+        natural:SetAppearance({ preset = preset })
+        assert(natural:GetWidth() == math.ceil(naturalLabel:GetTextWidth() + 10) and natural:GetHeight() == 18)
+    end
+    natural:SetAppearance({ text = "CUSTOM" })
+    local customWidth = natural:GetWidth()
+    natural:SetAppearance({ atlas = "UnavailableAtlas", text = "FALLBACK" })
+    assert(natural:GetWidth() == math.ceil(naturalLabel:GetTextWidth() + 10) and natural:GetWidth() > customWidth)
+    natural:SetAppearance({ preset = "NEW" })
+    assert(natural:GetWidth() == 128 and natural:GetHeight() == 36)
+    natural:SetWidth(90)
+    natural:SetAppearance({ preset = "UPDATED" })
+    assert(natural:GetWidth() == 90 and natural:GetHeight() == 18)
+
+    local badge = ui:CreateIndicator(host, { preset = "NEW", width = 80, height = 20 })
+    local image, textBox = badge.children[1], badge.children[2]
+    assert(image.atlas == "NewCharacter-Alliance" and image:GetWidth() == 60 and image:GetHeight() == 20)
+    assert(not badge.mouseEnabled and not textBox:IsShown() and image.tint[1] == 1)
+    badge:SetSize(30, 20)
+    assert(image:GetWidth() == 30 and image:GetHeight() == 10)
+    local frameCount = #frames
+    badge:SetAppearance({ preset = "NEW", atlas = "UnavailableAtlas" })
+    assert(not image:IsShown() and textBox:IsShown() and textBox:GetText() == "NEW")
+    assert(badge:GetWidth() == 30 and badge:GetHeight() == 20)
+    badge:SetAppearance({ preset = "NEW", atlas = "BrokenAtlas", text = "Missing" })
+    assert(not image:IsShown() and textBox:GetText() == "Missing")
+    badge:SetAppearance({ preset = "NEW", texture = 918, aspectRatio = 2, tint = { r = .5, g = 1, b = 1 } })
+    assert(image:IsShown() and image.texture == 918 and image:GetHeight() == 15 and image.tint[1] == .5)
+    badge:SetAppearance({ preset = "UPDATED", text = "Custom", color = { r = .4, g = .6, b = .8 } })
+    assert(not image:IsShown() and textBox:GetText() == "Custom" and textBox.children[1].textColor[1] == .4)
+    badge:Hide()
+    badge:Show()
+    assert(#frames == frameCount and not badge:GetScript("OnUpdate"))
+
+    addon.libOUS:RegisterTheme("IndicatorTest", { indicator = {
+        height = 24, presets = { NEW = { atlas = "NewCharacter-Horde" }, ALPHA = { text = "ALPHA" } },
+    } })
+    local themedUI = addon.libOUS:CreateContext("themed-indicators", { theme = "IndicatorTest" })
+    local themedBadge = themedUI:CreateIndicator(host, { preset = "NEW" })
+    assert(themedBadge:GetHeight() == 24 and themedBadge.children[1].atlas == "NewCharacter-Horde")
+    themedBadge:SetAppearance({ preset = "ALPHA" })
+    assert(themedBadge.children[2]:GetText() == "ALPHA")
+    C_Texture = nil
+    themedBadge:SetAppearance({ preset = "NEW" })
+    assert(themedBadge.children[2]:GetText() == "NEW" and themedBadge.children[2]:IsShown())
+
+    local cardClicks, switchChanges, selectedID = 0, 0
+    C_Texture = { GetAtlasInfo = function(name) return catalog[name] end }
+    local card = ui:CreateCard(host, {
+        width = 236, height = 84, title = "Compact", description = "Keep this readable", switch = {
+            onValueChanged = function() switchChanges = switchChanges + 1 end,
+        },
+        indicator = { preset = "NEW", tooltip = { body = "Pass-through badge", delay = 0 } },
+        onClick = function() cardClicks = cardClicks + 1 end,
+    })
+    assert(card.indicator:GetPoint(1) == "BOTTOMLEFT" and card.switch:GetPoint(1) == "BOTTOMRIGHT")
+    local description = assert(find(card.children[1].children, function(child)
+        return child.kind == "FontString" and child:GetText() == "Keep this readable"
+    end))
+    local switchLeft = card:GetWidth() + select(4, card.switch:GetPoint(1)) - card.switch:GetWidth()
+    assert(card.indicator:GetWidth() == 110 and card.indicator:GetHeight() == 28)
+    assert(select(4, card.indicator:GetPoint(1)) + card.indicator:GetWidth() < switchLeft)
+    local bigReserve = select(5, description:GetPoint(3))
+    assert(bigReserve >= 8 + card.indicator:GetHeight())
+    card.indicator:SetAppearance({ preset = "UPDATED" })
+    local cardLabel = card.indicator.children[2]
+    assert(card.indicator:GetWidth() >= cardLabel:GetTextWidth() + 10)
+    assert(select(4, card.indicator:GetPoint(1)) + card.indicator:GetWidth() < switchLeft)
+    assert(select(5, description:GetPoint(3)) < bigReserve)
+    assert(card.indicator.mouseClickEnabled == false and card.indicator.mouseMotionEnabled)
+    assert(card.indicator.propagatesMouseMotion and not card.indicator:GetScript("OnMouseDown"))
+    card.indicator:Fire("OnEnter")
+    local tooltip = assert(find(UIParent.children, function(child)
+        return child.strata == "TOOLTIP" and child:IsShown()
+    end))
+    card.indicator:Hide()
+    assert(not tooltip:IsShown())
+    assert(description:GetNumPoints() == 2)
+    click(card.children[1])
+    click(card.switch)
+    assert(cardClicks == 1 and switchChanges == 1 and card:GetHeight() == 84)
+    assert(not ui:CreateCard(host, {}).indicator)
+    local navigation = ui:CreateNavigationGroup(host, {
+        entries = {
+            { id = "plain", text = "Plain" },
+            { id = "badged", text = "Badged", icon = 1, indicator = { preset = "BETA" } },
+        },
+        onSelect = function(id) selectedID = id end,
+    })
+    local button = navigation:GetButton("badged")
+    assert(button.indicator and not navigation:GetButton("plain").indicator)
+    assert(button.indicator:GetWidth() == 54 and button.indicator:GetHeight() == 16)
+    local reserved = select(4, button.label:GetPoint(2))
+    button.indicator:Hide()
+    assert(select(4, button.label:GetPoint(2)) > reserved)
+    button.indicator:Show()
+    assert(select(4, button.label:GetPoint(2)) == reserved)
+    click(button)
+    assert(button:IsSelected() and selectedID == "badged")
+    host:Hide()
+    C_Texture, Widget.SetAtlas, Widget.GetAtlas = priorTextureAPI, priorSetAtlas, priorGetAtlas
+    Widget.SetPropagateMouseMotion = priorPropagate
+end
+print("Indicator atlases, fallbacks, proportions, theme overrides, attachments and lifecycle passed.")
