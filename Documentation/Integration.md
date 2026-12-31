@@ -14,9 +14,13 @@ Copy the runtime under `Interface/AddOns/<host>/Libs/libOUS/`. In the consuming 
 
 The shared manifest loads LibStub, initialization, the theme and media registries, helpers, Midnight Gold, widgets, the window, and the dialog in dependency order. Acquire the library through LibStub after the manifest finishes. LibStub returns the active library and its registration revision with `local lib, revision = LibStub("libOUS-1.0")`.
 
-### Registration revision policy
+### Modal host lifecycle
 
-The current runtime registers `libOUS-1.0` at revision **10**. The registration revision is LibStub's numeric minor and is independent of the public version `0.0.1`.
+Forever diagnostics in the OUS Telemetry Console confirmed that revision 10 left unopened modal hosts visible and wheel-enabled. The inactive Copy Text host received wheel events after the console closed, while wheel bindings stayed unchanged. Revision 11 keeps each full-screen input host hidden and disabled until its dialog opens, and releases it on dismissal. The dialog remains independently showable. Forever runtime acceptance confirmed that inactive hosts are hidden and input-disabled, wheel scrolling reaches the OUS event viewer, smooth scrolling stays synchronized with the scrollbar, and camera zoom and normal wheel input work again. Modal dismissal and combat suspension release input. Raw diagnostics remain local.
+
+## Registration revision policy
+
+The current runtime registers `libOUS-1.0` at revision **11**. The registration revision is LibStub's numeric minor and is independent of the public version `0.0.1`.
 
 | Revision | Runtime milestone |
 | --- | --- |

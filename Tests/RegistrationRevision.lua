@@ -1,7 +1,7 @@
 -- Run from the project root: lua5.1 Tests/RegistrationRevision.lua <revision 1 root> [revision 9 root]
 local milestone = assert(arg[1], "Pass the root of the extracted initial feature milestone")
 local major = "libOUS-1.0"
-local currentRevision = 10
+local currentRevision = 11
 
 local function sandbox()
     local env = setmetatable({ strmatch = string.match }, { __index = _G })
@@ -75,7 +75,7 @@ if arg[2] then
     assert(loadRuntime(env, ".", "ExampleHost") == previous)
     checkActive(env, previous, currentRevision, embedded, existingContext)
     assert(type(existingContext.CreateIndicator) == "function")
-    print("Revision 9 and 10 load order passed in both directions.")
+    print("Revision 9 and current load order passed in both directions.")
 end
 
 print("LibStub upgrades, older and equal revision rejection, media roots, context and theme retention passed.")

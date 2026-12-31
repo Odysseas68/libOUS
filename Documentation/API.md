@@ -1,6 +1,6 @@
 # libOUS public API
 
-This reference covers libOUS 0.0.1, registered as `libOUS-1.0` with LibStub revision 10. See [Integration](Integration.md) for loading and [Theme development](ThemeDevelopment.md) for supported style fields and the Midnight Gold defaults.
+This reference covers libOUS 0.0.1, registered as `libOUS-1.0` with LibStub revision 11. See [Integration](Integration.md) for loading and [Theme development](ThemeDevelopment.md) for supported style fields and the Midnight Gold defaults.
 
 ## Conventions
 
@@ -920,7 +920,7 @@ Hidden window with `content` and ordered `actions` buttons in addition to the ap
 
 Dialogs share the Window Close icon. The `closeIcon` and `closeIconSize` options follow the ordinary Window rules and preserve dialog dismissal semantics.
 
-Use `SetMessage(text)`, `Show()`, `Hide()`, and `Dismiss([reason], [actionID]) → boolean`. Dismiss defaults to reason `"dismiss"` and returns false if already hidden. Other reasons include `"action"`, `"close"`, `"escape"`, `"hide"`, `"owner"`, and `"combat"`. The callback runs after an open dialog closes. Allow enough footer room for the action buttons. The dialog owns its overlay and close lifecycle. Modals block background pointer interaction and can restore previous focus on closing where safe. Modal and Escape-enabled dialogs open outside combat and dismiss at combat entry. A pointer-only dialog can set both flags false.
+Use `SetMessage(text)`, `Show()`, `Hide()`, and `Dismiss([reason], [actionID]) → boolean`. Dismiss defaults to reason `"dismiss"` and returns false if already hidden. Other reasons include `"action"`, `"close"`, `"escape"`, `"hide"`, `"owner"`, and `"combat"`. The callback runs after an open dialog closes. Allow enough footer room for the action buttons. The dialog owns its overlay and close lifecycle. Modals block background pointer and wheel input while open and can restore previous focus on closing where safe. Inactive modal hosts are hidden and input-disabled. For diagnostics, `GetModalHost()` returns the modal input frame for inspection, or nil for non-modal dialogs. Modal and Escape-enabled dialogs open outside combat and dismiss at combat entry. A pointer-only dialog can set both flags false.
 
 ### `UI:CreateTooltip([owner], [options]) → tooltip`
 

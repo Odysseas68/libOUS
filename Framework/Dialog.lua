@@ -52,23 +52,29 @@ function lib.contextMethods.CreateDialog(context, parent, options)
     local style, colors = lib.SettingsStyle(context, "dialog", options)
     local actions = options.actions or {}
     local modal, escape = options.modal == true, options.closeOnEscape ~= false
-    local host = CreateFrame("Frame", nil, UIParent)
-    host:SetAllPoints(UIParent)
-    host:SetFrameStrata("FULLSCREEN_DIALOG")
+    local group = CreateFrame("Frame", nil, UIParent)
+    group:SetAllPoints(UIParent)
+    group:SetFrameStrata("FULLSCREEN_DIALOG")
 
-    local shade
+    local host
     if modal then
+        -- Keep the dialog independently showable while its full-screen input host is hidden.
+        host = CreateFrame("Frame", nil, group)
+        host:SetAllPoints(group)
+        host:SetFrameLevel(group:GetFrameLevel() + 1)
         local ink = colors[style.modalShade]
-        shade = host:CreateTexture(nil, "BACKGROUND")
+        local shade = host:CreateTexture(nil, "BACKGROUND")
         shade:SetAllPoints()
         shade:SetColorTexture(ink.r, ink.g, ink.b, ink.a or 1)
-        shade:Hide()
         host:SetScript("OnMouseWheel", function() end)
+        host:EnableMouse(false)
+        host:EnableMouseWheel(false)
+        host:Hide()
     end
 
     local position = options.position or { relativeTo = parent }
     local dialog = context:CreateWindow({
-        parent = host,
+        parent = group,
         position = {
             point = position.point,
             relativeTo = position.relativeTo or parent,
@@ -90,7 +96,10 @@ function lib.contextMethods.CreateDialog(context, parent, options)
         movable = options.movable ~= false,
     })
     dialog:SetFrameStrata("FULLSCREEN_DIALOG")
-    dialog:SetFrameLevel(host:GetFrameLevel() + 1)
+    dialog:SetFrameLevel((host or group):GetFrameLevel() + 1)
+
+    -- Expose the modal host for input diagnostics without requiring an internal parent layout.
+    function dialog.GetModalHost() return host end
 
     local layout = dialog.content
     local message = layout:CreateFontString(nil, "OVERLAY", style.messageFont)
@@ -158,14 +167,14 @@ function lib.contextMethods.CreateDialog(context, parent, options)
             lib.DismissContextMenus()
             lib.DismissWindowControlTooltips()
         end
-        host:Raise()
+        group:Raise()
         dialog:Raise()
         if modal then
             savedFocus = GetCurrentKeyBoardFocus()
             if savedFocus and savedFocus.ClearFocus then savedFocus:ClearFocus() end
-            shade:Show()
             host:EnableMouse(true)
             host:EnableMouseWheel(true)
+            host:Show()
         end
         updateKeyboard()
     end)
@@ -177,9 +186,9 @@ function lib.contextMethods.CreateDialog(context, parent, options)
             if shown[index] == entry then table.remove(shown, index); break end
         end
         if modal then
-            shade:Hide()
             host:EnableMouse(false)
             host:EnableMouseWheel(false)
+            host:Hide()
             if wasTop and not InCombatLockdown() and savedFocus and savedFocus.SetFocus
                 and savedFocus:IsVisible() and (not savedFocus.IsEnabled or savedFocus:IsEnabled())
                 and not GetCurrentKeyBoardFocus() then

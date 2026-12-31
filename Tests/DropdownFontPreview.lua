@@ -34,7 +34,11 @@ function hooksecurefunc(object, method, hook)
     end
 end
 
-function Widget:SetScript(key, fn) self.scripts[key] = fn end
+function Widget:SetScript(key, fn)
+    self.scripts[key] = fn
+    if key == "OnMouseWheel" and fn then self.wheelEnabled = true end
+end
+function Widget:EnableMouseWheel(enabled) self.wheelEnabled = enabled end
 function Widget:GetScript(key) return self.scripts[key] end
 function Widget:HasScript(key) return key ~= "OnDisable" or self.kind == "Button" or self.kind == "EditBox" end
 function Widget:SetPropagateKeyboardInput(enabled) self.propagatesKeys = enabled end
@@ -3901,7 +3905,7 @@ local function testTemporaryCompaction()
     local log = assert(find(viewer.content.children, function(child) return child.GetText end))
     local report = log:GetText()
     assert(report == target:GetDiagnosticLog())
-    for _, token in ipairs({ "r10", "resize.normalize.before", "grip.OnMouseDown", "grip.OnMouseUp",
+    for _, token in ipairs({ "r11", "resize.normalize.before", "grip.OnMouseDown", "grip.OnMouseUp",
         "resize.mouse-start", "resize.stop.request",
         "native.start.attempt", "native.start.returned", "GLOBAL_MOUSE_UP", "native.stop.returned",
         "native.stop.error", "mock resize stop failure",
@@ -4435,3 +4439,53 @@ do
     Widget.SetPropagateMouseMotion = priorPropagate
 end
 print("Indicator atlases, fallbacks, proportions, theme overrides, attachments and lifecycle passed.")
+
+-- Exercise the reported client where installing a wheel script arms the receiver.
+do
+    local owner = CreateFrame("Frame", nil, UIParent)
+    local ui = addon.libOUS:CreateContext("modal-lifecycle")
+    local reasons = {}
+    local function onDismiss(_, reason) reasons[#reasons + 1] = reason end
+    local first = ui:CreateDialog(owner, { modal = true, onDismiss = onDismiss })
+    local second = ui:CreateDialog(owner, {
+        modal = true, onDismiss = onDismiss, actions = {{ text = "Cancel" }, { text = "Confirm" }},
+    })
+    local function check(dialog, active)
+        local host = assert(dialog:GetModalHost())
+        assert(host:IsVisible() == active and host.mouseEnabled == active and host.wheelEnabled == active)
+    end
+    check(first, false)
+    check(second, false)
+    first:Show()
+    check(first, true)
+    check(second, false)
+    first.closeButton:Fire("OnClick")
+    check(first, false)
+    first:Show()
+    local keyboard = assert(find(frames, function(frame)
+        return frame:IsShown() and frame.keyboardEnabled and frame.events.PLAYER_REGEN_DISABLED
+    end))
+    keyboard:Fire("OnKeyDown", "ESCAPE")
+    check(first, false)
+    for _, action in ipairs(second.actions) do
+        second:Show()
+        check(second, true)
+        action:Fire("OnClick")
+        check(second, false)
+    end
+    first:Show()
+    second:Show()
+    owner:Hide()
+    check(first, false)
+    check(second, false)
+    owner:Show()
+    first:Show()
+    second:Show()
+    combat = true
+    keyboard:Fire("OnEvent", "PLAYER_REGEN_DISABLED")
+    combat = false
+    check(first, false)
+    check(second, false)
+    assert(table.concat(reasons, ",") == "close,escape,action,action,owner,owner,combat,combat")
+end
+print("Modal input host initialization, activation and dismissal regressions passed.")
