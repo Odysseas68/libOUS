@@ -1,6 +1,6 @@
 # libOUS public API
 
-This reference covers libOUS 0.0.1, registered as `libOUS-1.0` with LibStub revision 11. See [Integration](Integration.md) for loading and [Theme development](ThemeDevelopment.md) for supported style fields and the Midnight Gold defaults.
+This reference covers libOUS 0.0.1, registered as `libOUS-1.0` with LibStub revision 12. See [Integration](Integration.md) for loading and [Theme development](ThemeDevelopment.md) for supported style fields and the Midnight Gold defaults.
 
 ## Conventions
 
@@ -98,8 +98,27 @@ Operations return `true` on success or `false, reason` for unchanged, combat, pr
 | `SetDiagnosticsEnabled(enabled)` | Pass `true` to start recording this window or `false` to stop. Returns `true` if the setting changed. Disabling preserves existing entries. |
 | `GetDiagnosticLog()` | Returns the current log as plain text in chronological order, or `""` if empty. |
 | `ClearDiagnosticLog()` | Discards the window's current entries without changing whether recording is enabled. |
+| `SubscribeWindowDiagnostics(callback[, filter])` | Returns an unsubscribe function, or nil for invalid arguments. Subscriptions are per window and independent of history. Call the returned function to unsubscribe. It returns true on removal and false on a repeated call. |
 
 Windows start with diagnostics disabled. On first enable, the window allocates a session-only buffer for the latest 192 events. Recording is event-driven and does not change window input, write SavedVariables, or print to chat. A consumer can provide its own command or read-only text viewer. [Resize investigation and demo controls](Integration.md#resize-diagnostics-in-the-demo)
+
+The optional filter receives `(kind, classification)` and must return true to accept the event. libOUS calls it before reading diagnostic geometry or formatting details for the subscriber. The callback receives a fresh table with `kind`, `classification`, `timestamp` (client time in seconds) and optional `detail`, `handle`, `width`, `height`, `left`, `top` and `scale` (effective scale). Geometry is in the window's UI units. Unavailable or restricted values are omitted. Subscriptions do not replay history. A subscriber added during delivery starts with the next event. Unsubscription takes effect immediately. Filters and callbacks run synchronously and errors in either are isolated. Window actions triggered by an observer can still reach enabled history, while nested subscriber delivery is suppressed.
+
+| Classification | Examples |
+| --- | --- |
+| `routine` | Accepted native starts and stop results, movement and resize state transitions, show/hide, combat events and management calls. A management call event reports invocation rather than success. |
+| `detailed` | Input edges, native attempts and preparation, normalization steps, and sampled `window.size` changes. |
+| `abnormal` | Geometry rejection or rollback, blocked starts, recovery attempts and their outcome, and native operation errors. |
+
+```lua
+local unsubscribe = window:SubscribeWindowDiagnostics(function(event)
+    lastAbnormalEvent = event
+end, function(_, classification)
+    return classification == "abnormal"
+end)
+-- When the consumer no longer needs the subscription:
+unsubscribe()
+```
 
 #### Temporary window compaction
 

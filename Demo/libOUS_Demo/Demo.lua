@@ -1306,13 +1306,38 @@ local function addResizeDiagnostics(panel, target)
         target:ClearDiagnosticLog()
         if log then log:SetText("No events recorded.") end
     end }):SetPoint("LEFT", view, "RIGHT", 8, 0)
+
+    local unsubscribe, abnormalOnly = nil, true
+    local latest = UI:CreateLabel(body, { text = "Live subscription off.", width = 334, height = 32, wrap = true })
+    latest:SetPoint("TOPLEFT", body, "TOPLEFT", 0, -326)
+    local live = UI:CreateSwitch(body, { value = false, onValueChanged = function(_, value)
+        if value and not unsubscribe then
+            unsubscribe = target:SubscribeWindowDiagnostics(function(event)
+                latest:SetText(("%s: %s"):format(event.classification, event.kind))
+            end, function(_, classification)
+                return not abnormalOnly or classification == "abnormal"
+            end)
+            latest:SetText("Waiting for matching events.")
+        elseif not value and unsubscribe then
+            unsubscribe()
+            unsubscribe = nil
+            latest:SetText("Live subscription off.")
+        end
+    end })
+    live:SetPoint("TOPLEFT", body, "TOPLEFT", 0, -288)
+    UI:CreateLabel(body, { text = "Live events", width = 104 }):SetPoint("LEFT", live, "RIGHT", 8, 0)
+    UI:CreateDropdown(body, { width = 140, value = "abnormal",
+        entries = {{ value = "abnormal", label = "Abnormal only" }, { value = "all", label = "All classes" }},
+        onValueChanged = function(_, value) abnormalOnly = value == "abnormal" end,
+    }):SetPoint("TOPRIGHT", body, "TOPRIGHT", 0, -288)
+    panel:HookScript("OnHide", function() live:SetValue(false, true) end)
 end
 
 local function createTemporaryCompactionExample(owner)
     local target = createManagedWindowExample(owner, true)
     local dismissedForCombat
     local panel = UI:CreateDialog(owner, {
-        title = "Temporary compaction", width = 370, height = 402, modal = false,
+        title = "Temporary compaction", width = 370, height = 482, modal = false,
         position = { point = "LEFT", relativeTo = UIParent, x = 24 }, actions = {{ text = "Close" }},
         onDismiss = function(_, reason) dismissedForCombat = reason == "combat" end,
     })

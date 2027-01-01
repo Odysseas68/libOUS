@@ -2,6 +2,8 @@
 
 ## 0.0.1
 
+- Revision 12 adds per-window diagnostic subscriptions, pre-format filtering, and structured routine, detailed and abnormal events. The legacy history and copy viewer remain available. Task 14I passed Forever runtime acceptance. Retail native acceptance remains pending. [Window diagnostic API](Documentation/API.md#window-diagnostics)
+
 - Revision 11 scopes modal pointer and wheel capture to the active dialog. Forever confirmed restored event viewer scrolling and camera zoom, synchronized smooth scrolling, and input release on dismissal and combat suspension. [Modal lifecycle acceptance](Documentation/Integration.md#modal-host-lifecycle)
 - Revision 10 adds reusable atlas, texture and text indicators, Midnight Gold NEW, UPDATED and BETA presets, and optional Card and navigation attachments. Task 14H.1 enlarges NEW artwork, measures text width, and reserves space for the compact card badge. Forever accepted all 17 combined checks, including OUS3 coexistence. Retail native visual acceptance is pending. [Revision 10 acceptance](Documentation/Integration.md#revision-10-indicator-acceptance)
 - Revision 9 coordinates native movement and resizing per window, accepts cursor catch-up and bounded grip snaps, and recovers the verified rectangle after corrupt starts. Forever passed all 26 checks without reported jumps, freezes, Lua errors, blocked actions or manual recovery. Retail runtime acceptance is pending. [Revision 9 acceptance](Documentation/Integration.md#revision-9-native-window-interaction-acceptance)

@@ -2,18 +2,34 @@ local _, addon = ...
 local lib = addon.libOUS
 if not lib then return end
 
+local delivering
+
+local function accessible(value)
+    return not issecretvalue(value) and (not canaccessvalue or canaccessvalue(value))
+end
+
+local function classify(event)
+    if event:match("%.error$") or event:match("%.rejected$") or event:match("%.blocked$")
+        or event:match("%.recovery$") or event:match("%.rollback$") then return "abnormal" end
+    if event == "window.size" or event == "GLOBAL_MOUSE_UP" or event:find(".OnMouse", 1, true)
+        or event:find(".normalize.", 1, true) or event:find(".prepare.", 1, true)
+        or event:match("%.attempt$") or event == "resize.mouse-start" then return "detailed" end
+    return "routine"
+end
+
 local function createTrace(target)
     local grip = target.resizeGrip
     local limit, entries = 192, {}
     local nextSlot, count, sequence = 1, 0, 0
     local enabled, sizing, moving, gesture, lastWidth, lastHeight, lastSample
     local lastLeft, lastTop
+    local active, subscribers = false, {}
     local listener = CreateFrame("Frame", nil, target)
     local function number(value)
-        return not issecretvalue(value) and type(value) == "number" and ("%.2f"):format(value) or "?"
+        return accessible(value) and type(value) == "number" and ("%.2f"):format(value) or "?"
     end
     local function coordinate(value)
-        if not issecretvalue(value) and type(value) == "number" then return value end
+        if accessible(value) and type(value) == "number" then return value end
     end
     local function append(event, detail, handle)
         local _, revision = LibStub("libOUS-1.0")
@@ -33,21 +49,27 @@ local function createTrace(target)
         local anchors, bounds = {}, {}
         for index = 1, target:GetNumPoints() do
             local point, parent, relative, dx, dy = target:GetPoint(index)
-            local relativeFrame = parent == UIParent and "UIParent"
-                or parent and ((parent.GetName and parent:GetName()) or tostring(parent)) or "nil"
-            anchors[index] = ("%s/%s/%s(%s,%s)"):format(point, relativeFrame,
-                relative or "?", number(dx), number(dy))
+            local relativeFrame = "?"
+            if accessible(parent) then
+                if parent == UIParent then relativeFrame = "UIParent"
+                elseif not parent then relativeFrame = "nil"
+                else
+                    local name = parent.GetName and parent:GetName()
+                    if accessible(name) then relativeFrame = name or tostring(parent) end
+                end
+            end
+            anchors[index] = ("%s/%s/%s(%s,%s)"):format(accessible(point) and point or "?", relativeFrame,
+                accessible(relative) and relative or "?", number(dx), number(dy))
         end
         if target.GetResizeBounds then
             local minW, minH, maxW, maxH = target:GetResizeBounds()
             bounds = { number(minW), number(minH), number(maxW), number(maxH) }
         end
-        if issecretvalue(detail) or type(detail) ~= "string" then detail = "" end
         sequence = sequence + 1
         entries[nextSlot] = ("#%d %.3fs r%s %s %s\n"
             .. "size=%sx%s left/top=%s,%s%s scale=%s cursor=%s,%s screen=%sx%s bounds=%s anchors=%s\n"
             .. "handle=%s moving=%s sizing=%s combat=%s shown=%s min=%s max=%s temporary=%s"):format(
-            sequence, GetTime(), tostring(revision), event, detail:gsub("[%c]", " "):sub(1, 180),
+            sequence, GetTime(), tostring(revision), event, detail or "",
             number(w), number(h), number(left), number(top), positionDelta, number(target:GetEffectiveScale()),
             number(x), number(y),
             number(UIParent:GetWidth()), number(UIParent:GetHeight()), table.concat(bounds, ","),
@@ -59,27 +81,79 @@ local function createTrace(target)
         nextSlot = nextSlot % limit + 1
         count = math.min(count + 1, limit)
     end
-    local function record(event, detail, handle)
+    -- Filter using static event metadata before capturing geometry or materializing a diagnostic string.
+    local function dispatch(event, detail, handle, ...)
+        local interested, classification
+        if not delivering and #subscribers > 0 then
+            interested, classification = {}, classify(event)
+            local snapshot = {}
+            for index, subscriber in ipairs(subscribers) do snapshot[index] = subscriber end
+            for _, subscriber in ipairs(snapshot) do
+                if subscriber.callback then
+                    if not subscriber.filter then
+                        interested[#interested + 1] = subscriber
+                    else
+                        delivering = true
+                        local ok, accepted = pcall(subscriber.filter, event, classification)
+                        delivering = false
+                        if ok and accessible(accepted) and accepted == true and subscriber.callback then
+                            interested[#interested + 1] = subscriber
+                        end
+                    end
+                end
+            end
+        end
+        if not enabled and (not interested or #interested == 0) then return end
+        if not accessible(detail) or type(detail) ~= "string" then detail = nil end
+        if detail and select("#", ...) > 0 then
+            for index = 1, select("#", ...) do
+                if not accessible(select(index, ...)) then detail = nil; break end
+            end
+            if detail then detail = detail:format(...) end
+        end
+        if detail then detail = detail:gsub("[%c]", " "):sub(1, 180) end
+        if not accessible(handle) or type(handle) ~= "string" then handle = nil end
         if enabled then pcall(append, event, detail, handle) end
+        if not interested or #interested == 0 then return end
+
+        local w, h = target:GetSize()
+        local width, height = coordinate(w), coordinate(h)
+        local left, top = coordinate(target:GetLeft()), coordinate(target:GetTop())
+        local scale, time = coordinate(target:GetEffectiveScale()), GetTime()
+        -- Each callback owns its snapshot. Nested window actions can still write legacy history.
+        for _, subscriber in ipairs(interested) do
+            if subscriber.callback then
+                delivering = true
+                pcall(subscriber.callback, {
+                    kind = event, classification = classification, detail = detail, handle = handle,
+                    width = width, height = height, left = left, top = top, scale = scale, timestamp = time,
+                })
+                delivering = false
+            end
+        end
     end
-    local function trace(event, active, detail)
-        sizing = active
+
+    local function record(event, detail, handle, ...)
+        if active and (enabled or not delivering) then pcall(dispatch, event, detail, handle, ...) end
+    end
+    local function trace(event, inProgress, detail, ...)
+        sizing = inProgress
         if event == "resize.mouse-start" then gesture = true end
         if event == "native.start.attempt" then
             lastWidth, lastHeight = target:GetSize()
             lastSample = GetTime()
         end
-        record(event, detail, "resize-grip")
+        record(event, detail, "resize-grip", ...)
     end
-    local function traceMove(event, active, handle, detail)
-        moving = active
+    local function traceMove(event, inProgress, handle, detail, ...)
+        moving = inProgress
         if event == "move.drag-start" then gesture = true end
-        record(event, detail, handle)
+        record(event, detail, handle, ...)
     end
     local function watchInput(frame, handle, category)
         for _, script in ipairs({ "OnMouseDown", "OnMouseUp" }) do
             frame:HookScript(script, function(_, button)
-                if not enabled or button ~= "LeftButton" then return end
+                if not active or not accessible(button) or button ~= "LeftButton" then return end
                 if script == "OnMouseDown" then gesture = true end
                 record(category .. "." .. script, button, handle)
             end)
@@ -92,7 +166,7 @@ local function createTrace(target)
         if target.emblemWidget then watchInput(target.emblemWidget, "emblem", "move") end
     end
     target:HookScript("OnSizeChanged", function(_, w, h)
-        if not enabled or not coordinate(w) or not coordinate(h) then return end
+        if not active or not coordinate(w) or not coordinate(h) then return end
         if not coordinate(lastWidth) or not coordinate(lastHeight) then
             lastWidth, lastHeight, lastSample = w, h, GetTime()
             return
@@ -100,7 +174,7 @@ local function createTrace(target)
         local delta = math.max(math.abs(w - lastWidth), math.abs(h - lastHeight))
         local now = GetTime()
         if delta < 12 or (delta < 96 and now - lastSample < 0.08) then return end
-        record("window.size", ("delta=%+.1f,%+.1f"):format(w - lastWidth, h - lastHeight))
+        record("window.size", "delta=%+.1f,%+.1f", nil, w - lastWidth, h - lastHeight)
         lastWidth, lastHeight, lastSample = w, h, now
     end)
     target:HookScript("OnShow", function() record("window.show") end)
@@ -112,17 +186,18 @@ local function createTrace(target)
     listener:SetScript("OnEvent", function(_, event, button)
         if event ~= "GLOBAL_MOUSE_UP" then
             record(event)
-        elseif button == "LeftButton" and (gesture or sizing or moving) then
+        elseif accessible(button) and button == "LeftButton" and (gesture or sizing or moving) then
             record(event, button)
             gesture = false
         end
     end)
 
-    local function setEnabled(value)
-        if enabled == value then return false end
-        enabled, sizing, moving, gesture = value, nil, nil, false
+    local function updateActive()
+        local wanted = enabled == true or #subscribers > 0
+        if active == wanted then return end
+        active, sizing, moving, gesture = wanted, nil, nil, false
         lastLeft, lastTop = nil, nil
-        if enabled then
+        if active then
             lastWidth, lastHeight = target:GetSize()
             lastSample = GetTime()
             if grip then grip._resizeTrace = trace end
@@ -130,7 +205,6 @@ local function createTrace(target)
             listener:RegisterEvent("GLOBAL_MOUSE_UP")
             listener:RegisterEvent("PLAYER_REGEN_DISABLED")
             listener:RegisterEvent("PLAYER_REGEN_ENABLED")
-            record("trace.enabled")
         else
             if grip then grip._resizeTrace = nil end
             target._moveTrace = nil
@@ -138,7 +212,30 @@ local function createTrace(target)
             listener:UnregisterEvent("PLAYER_REGEN_DISABLED")
             listener:UnregisterEvent("PLAYER_REGEN_ENABLED")
         end
+    end
+    local function setEnabled(value)
+        if (enabled == true) == value then return false end
+        enabled = value
+        updateActive()
+        if enabled then
+            lastLeft, lastTop = nil, nil
+            record("trace.enabled")
+        end
         return true
+    end
+    local function subscribe(callback, filter)
+        local subscriber = { callback = callback, filter = filter }
+        subscribers[#subscribers + 1] = subscriber
+        updateActive()
+        return function()
+            if not subscriber.callback then return false end
+            subscriber.callback, subscriber.filter = nil, nil
+            for index, item in ipairs(subscribers) do
+                if item == subscriber then table.remove(subscribers, index); break end
+            end
+            updateActive()
+            return true
+        end
     end
     local function getLog()
         local lines = {}
@@ -150,18 +247,25 @@ local function createTrace(target)
     local function clear()
         entries, nextSlot, count = {}, 1, 0
     end
-    return setEnabled, getLog, clear
+    return setEnabled, getLog, clear, subscribe
 end
 
 function lib.InstallWindowDiagnostics(frame)
-    local setEnabled, getLog, clear
+    local setEnabled, getLog, clear, subscribe
+    local function ensureTrace()
+        if not setEnabled then setEnabled, getLog, clear, subscribe = createTrace(frame) end
+    end
+    function frame.SubscribeWindowDiagnostics(_, callback, filter)
+        if not accessible(callback) or type(callback) ~= "function" or not accessible(filter)
+            or (filter ~= nil and type(filter) ~= "function") then return nil end
+        ensureTrace()
+        return subscribe(callback, filter)
+    end
     function frame.SetDiagnosticsEnabled(_, enabled)
         if issecretvalue(enabled) then return false end
         enabled = enabled == true
-        if not setEnabled then
-            if not enabled then return false end
-            setEnabled, getLog, clear = createTrace(frame)
-        end
+        if not setEnabled and not enabled then return false end
+        ensureTrace()
         return setEnabled(enabled)
     end
     function frame.GetDiagnosticLog()

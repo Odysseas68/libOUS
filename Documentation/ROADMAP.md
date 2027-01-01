@@ -1,5 +1,9 @@
 # libOUS expansion roadmap
 
+## Revision 12 window diagnostic subscriptions
+
+Implemented per-window subscriptions with routine, detailed and abnormal event classification. The Demo covers filters and unsubscription beside the legacy history viewer. Task 14I passed Forever runtime acceptance. Retail native acceptance remains pending. [Integration and test steps](Integration.md#window-diagnostic-subscriptions)
+
 ## Revision 11 modal input lifecycle
 
 Forever accepted the modal host lifecycle correction in OUS Telemetry. Inactive hosts release pointer and wheel input, and active dialogs release it on dismissal or combat suspension. [Runtime acceptance](Integration.md#modal-host-lifecycle)

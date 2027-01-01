@@ -1,7 +1,7 @@
--- Run from the project root: lua5.1 Tests/RegistrationRevision.lua <revision 1 root> [revision 9 root]
+-- Run lua5.1 Tests/RegistrationRevision.lua with revision 1, optional revision 9 and optional revision 11 roots.
 local milestone = assert(arg[1], "Pass the root of the extracted initial feature milestone")
 local major = "libOUS-1.0"
-local currentRevision = 11
+local currentRevision = 12
 
 local function sandbox()
     local env = setmetatable({ strmatch = string.match }, { __index = _G })
@@ -76,6 +76,24 @@ if arg[2] then
     checkActive(env, previous, currentRevision, embedded, existingContext)
     assert(type(existingContext.CreateIndicator) == "function")
     print("Revision 9 and current load order passed in both directions.")
+end
+
+if arg[3] then
+    local oldFirst = sandbox()
+    local previous = assert(loadRuntime(oldFirst, arg[3], "libOUS"))
+    local existingContext = previous:CreateContext("existing")
+    local originalWindow = existingContext.CreateWindow
+    local oldWindow = {}
+    previous.InstallWindowDiagnostics(oldWindow)
+    checkActive(oldFirst, previous, 11, standalone, existingContext)
+    assert(loadRuntime(oldFirst, ".", "ExampleHost") == previous)
+    checkActive(oldFirst, previous, currentRevision, embedded, existingContext)
+    assert(existingContext.CreateWindow ~= originalWindow)
+    local newWindow = {}
+    previous.InstallWindowDiagnostics(newWindow)
+    assert(type(newWindow.SubscribeWindowDiagnostics) == "function" and not oldWindow.SubscribeWindowDiagnostics)
+    assert(loadRuntime(env, arg[3], "Revision11Host") == nil)
+    print("Revision 11 and 12 load order passed in both directions.")
 end
 
 print("LibStub upgrades, older and equal revision rejection, media roots, context and theme retention passed.")

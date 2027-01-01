@@ -3905,7 +3905,7 @@ local function testTemporaryCompaction()
     local log = assert(find(viewer.content.children, function(child) return child.GetText end))
     local report = log:GetText()
     assert(report == target:GetDiagnosticLog())
-    for _, token in ipairs({ "r11", "resize.normalize.before", "grip.OnMouseDown", "grip.OnMouseUp",
+    for _, token in ipairs({ "r12", "resize.normalize.before", "grip.OnMouseDown", "grip.OnMouseUp",
         "resize.mouse-start", "resize.stop.request",
         "native.start.attempt", "native.start.returned", "GLOBAL_MOUSE_UP", "native.stop.returned",
         "native.stop.error", "mock resize stop failure",
@@ -3930,7 +3930,23 @@ local function testTemporaryCompaction()
     click(diagnosticButton("Clear log"))
     assert(log:GetText() == "No events recorded." and target:GetDiagnosticLog() == "")
 
+    local live = assert(find(panel.content.children, function(child)
+        return child ~= automatic and child ~= toggle and child.kind == "Button"
+            and child.GetValue and child:GetValue() == false
+    end))
+    local liveStatus = assert(find(panel.content.children, function(child) return child.GetText and child:GetText() == "Live subscription off." end))
+    local filter = assert(find(panel.content.children, function(child)
+        return child.GetValue and child:GetValue() == "abnormal"
+    end))
+    live:SetValue(true, true)
+    target:Fire("OnShow")
+    assert(liveStatus:GetText() == "Waiting for matching events.")
+    filter:SetValue("all", true)
+    target:Fire("OnShow")
+    assert(liveStatus:GetText() == "routine: window.show" and target:GetDiagnosticLog() == "")
+
     panel:Dismiss()
+    assert(not live:GetValue() and not target._moveTrace and liveStatus:GetText() == "Live subscription off.")
     combat = true
     events:Fire("OnEvent", "PLAYER_REGEN_DISABLED")
     assert(not main:IsShown() and target:IsShown() and not target:IsTemporarilyCompacted())
@@ -4489,3 +4505,76 @@ do
     assert(table.concat(reasons, ",") == "close,escape,action,action,owner,owner,combat,combat")
 end
 print("Modal input host initialization, activation and dismissal regressions passed.")
+
+-- Exercise live delivery through real Window producers while legacy history is off.
+do
+    local target = context:CreateWindow({ resizable = true, width = 620, height = 420 })
+    local other = context:CreateWindow()
+    local reads, rejected = 0, 0
+    target.GetLeft = function(self) reads = reads + 1; return Widget.GetLeft(self) end
+    local removeReject = target:SubscribeWindowDiagnostics(function() error("rejected callback ran") end,
+        function(_, class) assert(class == "routine"); rejected = rejected + 1; return false end)
+    target:Show()
+    assert(rejected == 1 and reads == 0 and target:GetDiagnosticLog() == "")
+    assert(removeReject() and not removeReject())
+
+    local events, warnings, foreign = {}, {}, 0
+    local removeForeign = other:SubscribeWindowDiagnostics(function() foreign = foreign + 1 end)
+    local removeError = target:SubscribeWindowDiagnostics(function(event)
+        event.kind = "changed by another consumer"
+        other:Show() -- A nested window event cannot reenter subscribers.
+        error("isolated subscriber")
+    end, function() return true end)
+    local removeBrokenFilter = target:SubscribeWindowDiagnostics(function() error("bad filter accepted") end,
+        function() error("isolated filter") end)
+    local removeAll = target:SubscribeWindowDiagnostics(function(event) events[#events + 1] = event end)
+    local removeWarnings = target:SubscribeWindowDiagnostics(function(event) warnings[#warnings + 1] = event end,
+        function(_, class) return class == "abnormal" end)
+    target.header:Fire("OnDragStart")
+    assert(target.moving)
+    target.header:Fire("OnDragStop")
+    assert(not target.moving and foreign == 0 and #warnings == 0)
+    local move = assert(find(events, function(event) return event.kind == "move.start.accepted" end))
+    assert(move.classification == "routine" and move.width == 620 and move.handle == "title-bar"
+        and move.detail:find("position=", 1, true))
+    assert(find(events, function(event) return event.kind == "native.move.stop.returned" end))
+    assert(find(events, function(event) return event.classification == "detailed" end))
+
+    target.StartSizing = function(self, point)
+        Widget.StartSizing(self, point)
+        self:SetSize(1220, 900)
+    end
+    target.resizeGrip:Fire("OnMouseDown", "LeftButton")
+    assert(not target.sizing and target:GetWidth() == 620)
+    assert(find(warnings, function(event) return event.kind == "resize.start.rejected" end))
+    assert(find(warnings, function(event) return event.kind == "resize.start.recovery" end))
+    target.StartSizing = function() error(secretValue, 0) end
+    assert(not pcall(target.resizeGrip.Fire, target.resizeGrip, "OnMouseDown", "LeftButton"))
+    local failed = assert(find(warnings, function(event) return event.kind == "native.start.error" end))
+    assert(not failed.detail and target:GetDiagnosticLog() == "")
+
+    local removeLater
+    local removeEarlier = target:SubscribeWindowDiagnostics(function()
+        if removeLater then removeLater() end
+    end)
+    local later = 0
+    removeLater = target:SubscribeWindowDiagnostics(function() later = later + 1 end)
+    target:SetDiagnosticsEnabled(true)
+    assert(later == 0 and target:GetDiagnosticLog():find("trace.enabled", 1, true))
+    target:SetDiagnosticsEnabled(false)
+    local retained = target:GetDiagnosticLog()
+    local before = #events
+    target:Hide()
+    assert(#events == before + 1 and target:GetDiagnosticLog() == retained)
+    target:ClearDiagnosticLog()
+    assert(target:GetDiagnosticLog() == "")
+    for _, release in ipairs({removeError, removeBrokenFilter, removeAll, removeWarnings, removeEarlier, removeForeign}) do
+        assert(release())
+    end
+    before = #events
+    target:Show()
+    assert(#events == before)
+    target:Hide()
+    other:Hide()
+end
+print("Window diagnostic subscription, filtering, isolation, recovery and legacy history regressions passed.")

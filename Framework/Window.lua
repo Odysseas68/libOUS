@@ -189,9 +189,9 @@ local function checkNativeStart(frame, rect, kind, input)
         accepted = matchingAnchor and math.abs(dx) < 0.01 and math.abs(dy) < 0.01 and (unchanged or gripSnap)
         model = unchanged and "stationary" or gripSnap and "grip snap" or "unmatched resize"
     end
-    return accepted, ("%s expected %s=%+.2f,%+.2f position=%+.2f,%+.2f size=%+.2f,%+.2f anchor=%s"):format(
+    return accepted, "%s expected %s=%+.2f,%+.2f position=%+.2f,%+.2f size=%+.2f,%+.2f anchor=%s",
         model, kind == "move" and "cursor" or "grip", expectedX, expectedY, dx, dy, dw, dh,
-        matchingAnchor and "matched" or "invalid")
+        matchingAnchor and "matched" or "invalid"
 end
 
 local function canInteract(frame)
@@ -273,9 +273,16 @@ local function createWindowInteraction(frame, stabilize)
             traceNative(trace, prefix .. "start", method, frame, ...)
             if operation.interrupted then return false end
             if rect then
-                local valid, detail = checkNativeStart(frame, rect, kind, input)
-                trace(kind .. (valid and ".start.accepted" or ".start.rejected"), detail)
-                if not valid then
+                local function report(valid, ...)
+                    if kind == "move" then
+                        local detail = select(1, ...)
+                        trace(kind .. (valid and ".start.accepted" or ".start.rejected"), detail, nil, select(2, ...))
+                    else
+                        trace(kind .. (valid and ".start.accepted" or ".start.rejected"), ...)
+                    end
+                    return valid
+                end
+                if not report(checkNativeStart(frame, rect, kind, input)) then
                     operation.recover = rect
                     return false
                 end
@@ -314,8 +321,8 @@ local function createResizeGrip(frame, style, colors, path, canResize, beginInte
     icon:SetTexture(path)
 
     local hovered, sizing = false, false
-    local function trace(event, detail)
-        if grip._resizeTrace then pcall(grip._resizeTrace, event, sizing, detail) end
+    local function trace(event, ...)
+        if grip._resizeTrace then pcall(grip._resizeTrace, event, sizing, ...) end
     end
     local function refresh()
         local states = style.resizeGripColors
@@ -360,8 +367,8 @@ function lib.EnableFrameMovement(frame, header, canMove, onMoved, beginInteracti
         if handle == emblem then return "emblem" end
         return "window-background"
     end
-    local function trace(event, detail, handle)
-        if frame._moveTrace then pcall(frame._moveTrace, event, moving == true, handle or activeHandle, detail) end
+    local function trace(event, detail, handle, ...)
+        if frame._moveTrace then pcall(frame._moveTrace, event, moving == true, handle or activeHandle, detail, ...) end
     end
     local function released(accepted)
         moving = false

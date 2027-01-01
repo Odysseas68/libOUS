@@ -18,9 +18,13 @@ The shared manifest loads LibStub, initialization, the theme and media registrie
 
 Forever diagnostics in the OUS Telemetry Console confirmed that revision 10 left unopened modal hosts visible and wheel-enabled. The inactive Copy Text host received wheel events after the console closed, while wheel bindings stayed unchanged. Revision 11 keeps each full-screen input host hidden and disabled until its dialog opens, and releases it on dismissal. The dialog remains independently showable. Forever runtime acceptance confirmed that inactive hosts are hidden and input-disabled, wheel scrolling reaches the OUS event viewer, smooth scrolling stays synchronized with the scrollbar, and camera zoom and normal wheel input work again. Modal dismissal and combat suspension release input. Raw diagnostics remain local.
 
+### Window diagnostic subscriptions
+
+Subscribe on a window created under registration revision 12 using `SubscribeWindowDiagnostics`. Use the classification filter to skip expensive diagnostic snapshots and release the subscription when the consumer no longer needs it. The Demo's Temporary compaction panel offers a separate Live events switch and an Abnormal only or All classes filter beside the existing copyable history controls. Exercise normal moves, resizing and compaction with All classes, then select Abnormal only to verify normal interactions stay quiet. Closing the panel releases the subscription. Task 14I passed Forever runtime acceptance. Retail native acceptance remains pending. Existing windows built under older revisions retain their original methods and scripts after a LibStub upgrade.
+
 ## Registration revision policy
 
-The current runtime registers `libOUS-1.0` at revision **11**. The registration revision is LibStub's numeric minor and is independent of the public version `0.0.1`.
+The current runtime registers `libOUS-1.0` at revision **12**. The registration revision is LibStub's numeric minor and is independent of the public version `0.0.1`.
 
 | Revision | Runtime milestone |
 | --- | --- |
@@ -34,6 +38,8 @@ The current runtime registers `libOUS-1.0` at revision **11**. The registration 
 | 8 | Tasks 14F.1–14F.3 resize-start anchor normalization and diagnostic anchor identity. Forever accepted (23/23 checks). |
 | 9 | Tasks 14G–14G.1 native interaction initialization, geometry recovery and cursor-aware validation. Forever accepted (26/26 checks). |
 | 10 | Tasks 14H–14H.1 reusable indicators and sizing. Forever accepted (17/17 checks). |
+| 11 | Modal input lifecycle correction, accepted on Forever. |
+| 12 | Per-window diagnostic subscriptions and pre-format filtering. Task 14I accepted on Forever. Retail native acceptance pending. |
 
 - Increment the revision for runtime implementation changes, new features, public API changes, bug fixes, and runtime theme or media changes. Documentation, demo-only changes and development tooling require no increment.
 - Consumer synchronization preserves the upstream revision. Each distributed revision identifies one runtime implementation. Never reuse a distributed revision for a different runtime.
